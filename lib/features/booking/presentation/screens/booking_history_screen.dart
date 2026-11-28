@@ -19,7 +19,10 @@ import 'package:padel/features/booking/presentation/bloc/booking_state.dart';
 /// since it's hosted inside ProfileScreen's own CustomScrollView, where a
 /// TabBarView's unbounded height doesn't work.
 class BookingsSection extends StatefulWidget {
-  const BookingsSection({super.key});
+  /// Hide the "My Bookings" heading when the host screen already shows one.
+  final bool showTitle;
+
+  const BookingsSection({super.key, this.showTitle = true});
 
   @override
   State<BookingsSection> createState() => _BookingsSectionState();
@@ -46,8 +49,10 @@ class _BookingsSectionState extends State<BookingsSection> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text('My Bookings', style: Theme.of(context).textTheme.headlineMedium),
-        const SizedBox(height: 12),
+        if (widget.showTitle) ...[
+          Text('My Bookings', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 12),
+        ],
         Row(
           children: [
             _BookingsToggle(

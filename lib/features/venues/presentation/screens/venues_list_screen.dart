@@ -1,3 +1,4 @@
+import 'package:cached_network_image/cached_network_image.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
@@ -12,6 +13,7 @@ import 'package:padel/features/venues/data/models/venue_model.dart';
 import 'package:padel/features/venues/presentation/bloc/venues_bloc.dart';
 import 'package:padel/features/venues/presentation/bloc/venues_event.dart';
 import 'package:padel/features/venues/presentation/bloc/venues_state.dart';
+import 'package:padel/features/venues/presentation/widgets/venue_filters.dart';
 import 'package:google_fonts/google_fonts.dart';
 
 class VenuesListScreen extends StatefulWidget {
@@ -24,7 +26,7 @@ class VenuesListScreen extends StatefulWidget {
 class _VenuesListScreenState extends State<VenuesListScreen> {
   final _searchCtrl = TextEditingController();
   final _locationService = LocationService();
-  String _selectedSport = 'Padel';
+  final Set<VenueFilter> _filters = {};
   bool _sortByDistance = false;
   bool _locatingForSort = false;
   double? _userLat;
@@ -72,6 +74,21 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
     }
   }
 
+  double? _distanceTo(VenueModel v) {
+    if (_userLat == null || _userLng == null || !v.hasLocation) return null;
+    return _locationService.distanceKm(_userLat!, _userLng!, v.latitude, v.longitude);
+  }
+
+  void _toggleFilter(VenueFilter f) {
+    setState(() => _filters.contains(f) ? _filters.remove(f) : _filters.add(f));
+  }
+
+  void _clearAll() {
+    _searchCtrl.clear();
+    context.read<VenuesBloc>().add(const SearchVenues(''));
+    setState(_filters.clear);
+  }
+
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -90,20 +107,13 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                   );
                 }
                 if (state is VenuesLoaded) {
-                  final venues = _sortByDistance && _userLat != null && _userLng != null
-                      ? (List<VenueModel>.from(state.filtered)
-                          ..sort((a, b) => _locationService
-                              .distanceKm(_userLat!, _userLng!, a.latitude, a.longitude)
-                              .compareTo(_locationService.distanceKm(
-                                  _userLat!, _userLng!, b.latitude, b.longitude))))
-                      : state.filtered;
-
-                  if (venues.isEmpty) {
-                    return const AppEmptyView(
-                      title: 'No venues found',
-                      subtitle: 'Try a different search term',
-                      icon: Icons.search_off_rounded,
-                    );
+                  var venues = applyVenueFilters(state.filtered, _filters);
+                  if (_sortByDistance && _userLat != null && _userLng != null) {
+                    venues.sort((a, b) {
+                      final da = _distanceTo(a) ?? double.infinity;
+                      final db = _distanceTo(b) ?? double.infinity;
+                      return da.compareTo(db);
+                    });
                   }
                   return _buildBody(context, venues);
                 }
@@ -140,7 +150,7 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                             Text(
                               name.isNotEmpty ? 'Hi, $name!' : 'Find a Court',
                               style: GoogleFonts.playfairDisplay(
-                                fontSize: 20,
+                                fontSize: 22,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.textOnDark,
                               ),
@@ -148,7 +158,7 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                             const SizedBox(height: 2),
                             const Text(
                               'Book your next padel session',
-                              style: TextStyle(color: AppColors.textBlueGrey, fontSize: 12),
+                              style: TextStyle(color: AppColors.textBlueGrey, fontSize: 12.5),
                             ),
                           ],
                         ),
@@ -183,34 +193,36 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                   padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
                   child: TextField(
                     controller: _searchCtrl,
-                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 14),
+                    textInputAction: TextInputAction.search,
+                    style: const TextStyle(color: AppColors.textPrimary, fontSize: 15),
                     decoration: InputDecoration(
                       filled: true,
                       fillColor: Colors.white,
-                      hintText: 'Search courts, cities...',
-                      hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 13),
-                      prefixIcon: const Icon(Icons.search_rounded, size: 18, color: AppColors.textHint),
+                      hintText: 'Search courts, areas, cities...',
+                      hintStyle: const TextStyle(color: AppColors.textHint, fontSize: 14),
+                      prefixIcon: const Icon(Icons.search_rounded, size: 22, color: AppColors.textSecondary),
                       suffixIcon: _searchCtrl.text.isNotEmpty
                           ? IconButton(
+                              tooltip: 'Clear search',
                               onPressed: () {
                                 _searchCtrl.clear();
                                 context.read<VenuesBloc>().add(const SearchVenues(''));
                                 setState(() {});
                               },
-                              icon: const Icon(Icons.clear_rounded, size: 16),
+                              icon: const Icon(Icons.clear_rounded, size: 18),
                             )
                           : null,
-                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                      contentPadding: const EdgeInsets.symmetric(horizontal: 12, vertical: 14),
                       border: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide.none,
                       ),
                       enabledBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                         borderSide: BorderSide.none,
                       ),
                       focusedBorder: OutlineInputBorder(
-                        borderRadius: BorderRadius.circular(10),
+                        borderRadius: BorderRadius.circular(14),
                         borderSide: const BorderSide(color: AppColors.primary, width: 1.5),
                       ),
                     ),
@@ -218,6 +230,33 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                       context.read<VenuesBloc>().add(SearchVenues(v));
                       setState(() {});
                     },
+                  ),
+                ),
+                // Big, obvious Map / Near me actions.
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: _HeaderActionButton(
+                          icon: Icons.map_rounded,
+                          label: 'Map view',
+                          subtitle: 'Courts around you',
+                          onTap: () => context.push('/venues/map'),
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: _HeaderActionButton(
+                          icon: Icons.near_me_rounded,
+                          label: 'Near me',
+                          subtitle: _sortByDistance ? 'Sorted by distance' : 'Closest first',
+                          active: _sortByDistance,
+                          loading: _locatingForSort,
+                          onTap: _locatingForSort ? null : _toggleSortByDistance,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
                 // Wave divider
@@ -237,112 +276,148 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
   }
 
   Widget _buildBody(BuildContext context, List<VenueModel> venues) {
+    final hasActiveFilters = _filters.isNotEmpty || _searchCtrl.text.isNotEmpty;
     return ListView(
-      padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+      padding: EdgeInsets.fromLTRB(0, 0, 0, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
-        _buildSportPills(),
-        const SizedBox(height: 4),
-        Row(
-          children: [
-            Text(
-              '${venues.length} venues',
-              style: Theme.of(context).textTheme.bodySmall,
-            ),
-            const Spacer(),
-            GestureDetector(
-              onTap: () => context.push('/venues/map'),
-              child: const Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(Icons.map_outlined, size: 14, color: AppColors.textHint),
-                  SizedBox(width: 4),
-                  Text('Map', style: TextStyle(fontSize: 12, color: AppColors.textHint)),
-                ],
+        VenueFilterBar(selected: _filters, onToggle: _toggleFilter),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          child: Row(
+            children: [
+              Text(
+                venues.length == 1 ? '1 venue' : '${venues.length} venues',
+                style: const TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textSecondary,
+                ),
               ),
-            ),
-            const SizedBox(width: 16),
-            GestureDetector(
-              onTap: _locatingForSort ? null : _toggleSortByDistance,
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  _locatingForSort
-                      ? const SizedBox(
-                          width: 12,
-                          height: 12,
-                          child: CircularProgressIndicator(strokeWidth: 1.5, color: AppColors.primary),
-                        )
-                      : Icon(
-                          Icons.near_me_rounded,
-                          size: 14,
-                          color: _sortByDistance ? AppColors.primary : AppColors.textHint,
-                        ),
-                  const SizedBox(width: 4),
-                  Text(
-                    'Near me',
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: _sortByDistance ? AppColors.primary : AppColors.textHint,
-                      fontWeight: _sortByDistance ? FontWeight.w700 : FontWeight.w400,
-                    ),
+              if (_sortByDistance) ...[
+                const SizedBox(width: 6),
+                const Text('· nearest first',
+                    style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
+              ],
+              const Spacer(),
+              if (hasActiveFilters)
+                TextButton(
+                  onPressed: _clearAll,
+                  style: TextButton.styleFrom(
+                    padding: const EdgeInsets.symmetric(horizontal: 8),
+                    minimumSize: const Size(0, 32),
                   ),
-                ],
-              ),
-            ),
-          ],
+                  child: const Text('Clear all'),
+                ),
+            ],
+          ),
         ),
-        const SizedBox(height: 12),
-        ...venues.map((v) => Padding(
-              padding: const EdgeInsets.only(bottom: 16),
-              child: _VenueCard(venue: v),
-            )),
+        if (venues.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: AppEmptyView(
+              title: 'No venues found',
+              subtitle: 'Try a different search or remove some filters',
+              icon: Icons.search_off_rounded,
+            ),
+          )
+        else
+          ...venues.map((v) => Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+                child: _VenueCard(venue: v, distanceKm: _distanceTo(v)),
+              )),
       ],
     );
   }
+}
 
-  Widget _buildSportPills() {
-    final sports = ['Padel', 'Football', 'Tennis'];
-    return SizedBox(
-      height: 44,
-      child: ListView.separated(
-        scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(vertical: 4),
-        itemCount: sports.length,
-        separatorBuilder: (_, __) => const SizedBox(width: 8),
-        itemBuilder: (_, i) {
-          final sport = sports[i];
-          final selected = sport == _selectedSport;
-          return GestureDetector(
-            onTap: () {
-              if (sport != 'Padel') {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  SnackBar(content: Text('$sport — Coming Soon')),
-                );
-                return;
-              }
-              setState(() => _selectedSport = sport);
-            },
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 200),
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
-              decoration: BoxDecoration(
-                color: selected ? AppColors.primary : AppColors.card,
-                borderRadius: BorderRadius.circular(20),
-                border: Border.all(
-                  color: selected ? AppColors.primary : AppColors.divider,
-                ),
-              ),
-              child: Text(
-                sport,
-                style: TextStyle(
-                  color: selected ? Colors.white : AppColors.textSecondary,
-                  fontSize: 13,
-                  fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
-                ),
+/// Large header button used for "Map view" and "Near me".
+class _HeaderActionButton extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final String subtitle;
+  final VoidCallback? onTap;
+  final bool active;
+  final bool loading;
+
+  const _HeaderActionButton({
+    required this.icon,
+    required this.label,
+    required this.subtitle,
+    required this.onTap,
+    this.active = false,
+    this.loading = false,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final bg = active ? AppColors.primary : Colors.white.withValues(alpha: 0.10);
+    return Semantics(
+      button: true,
+      selected: active,
+      label: label,
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(16),
+          child: Container(
+            height: 60,
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(
+                color: active ? AppColors.primary : Colors.white.withValues(alpha: 0.22),
               ),
             ),
-          );
-        },
+            child: Row(
+              children: [
+                Container(
+                  width: 36,
+                  height: 36,
+                  decoration: BoxDecoration(
+                    color: active ? Colors.white.withValues(alpha: 0.22) : AppColors.primary,
+                    borderRadius: BorderRadius.circular(11),
+                  ),
+                  child: loading
+                      ? const Padding(
+                          padding: EdgeInsets.all(9),
+                          child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        )
+                      : Icon(icon, size: 20, color: Colors.white),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        label,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 15,
+                          fontWeight: FontWeight.w700,
+                        ),
+                      ),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          color: active ? Colors.white.withValues(alpha: 0.85) : AppColors.textBlueGrey,
+                          fontSize: 11,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
@@ -350,65 +425,76 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
 
 class _VenueCard extends StatelessWidget {
   final VenueModel venue;
+  final double? distanceKm;
 
-  const _VenueCard({required this.venue});
+  const _VenueCard({required this.venue, this.distanceKm});
 
   @override
   Widget build(BuildContext context) {
+    final isOpen = venue.isOpenAt(DateTime.now());
+    final amenities = <IconData>[
+      if (venue.amenities.hasParking) Icons.local_parking_rounded,
+      if (venue.amenities.hasShowers) Icons.shower_rounded,
+      if (venue.amenities.hasRacketRental) Icons.sports_tennis_rounded,
+      if (venue.amenities.hasCafe) Icons.local_cafe_rounded,
+    ];
+
     return GestureDetector(
       onTap: () => context.go('/venues/${venue.id}'),
       child: Container(
         decoration: BoxDecoration(
           color: AppColors.card,
-          borderRadius: BorderRadius.circular(12),
+          borderRadius: BorderRadius.circular(16),
           border: Border.all(color: AppColors.border),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.navy.withValues(alpha: 0.05),
+              blurRadius: 12,
+              offset: const Offset(0, 4),
+            ),
+          ],
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // Dark blue header with court diagram
             Stack(
               children: [
-                Container(
-                  height: 110,
-                  color: AppColors.navyMid,
-                  child: Center(
-                    child: Opacity(
-                      opacity: 0.35,
-                      child: CustomPaint(
-                        size: const Size(160, 90),
-                        painter: _CourtDiagramPainter(),
-                      ),
-                    ),
-                  ),
+                SizedBox(
+                  height: 130,
+                  width: double.infinity,
+                  child: venue.imageUrls.isNotEmpty
+                      ? CachedNetworkImage(
+                          imageUrl: venue.imageUrls.first,
+                          fit: BoxFit.cover,
+                          placeholder: (_, __) => const _CourtPlaceholder(),
+                          errorWidget: (_, __, ___) => const _CourtPlaceholder(),
+                        )
+                      : const _CourtPlaceholder(),
                 ),
-                // Indoor/Outdoor badge
                 Positioned(
                   top: 10,
                   left: 12,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                    decoration: BoxDecoration(
-                      color: venue.amenities.hasShowers ? AppColors.gold : const Color(0xFF757575),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Text(
-                      venue.amenities.hasShowers ? 'Indoor' : 'Outdoor',
-                      style: const TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w700,
-                        color: Colors.white,
-                      ),
-                    ),
+                  child: _Badge(
+                    label: isOpen ? 'Open now' : 'Closed',
+                    color: isOpen ? AppColors.success : const Color(0xFF6B7280),
+                    icon: Icons.circle,
                   ),
                 ),
+                if (distanceKm != null)
+                  Positioned(
+                    top: 10,
+                    right: 12,
+                    child: _Badge(
+                      label: formatDistance(distanceKm!),
+                      color: AppColors.navy,
+                      icon: Icons.near_me_rounded,
+                    ),
+                  ),
               ],
             ),
-
-            // Card body
             Padding(
-              padding: const EdgeInsets.all(12),
+              padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -418,45 +504,22 @@ class _VenueCard extends StatelessWidget {
                       Expanded(
                         child: Text(
                           venue.name,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
                           style: const TextStyle(
-                            fontSize: 13,
+                            fontSize: 15,
                             fontWeight: FontWeight.w700,
                             color: AppColors.textPrimary,
                           ),
                         ),
                       ),
                       const SizedBox(width: 8),
-                      Text(
-                        'EGP 90/hr',
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.primary,
-                        ),
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 4),
-                  Row(
-                    children: [
-                      const Icon(Icons.location_on_outlined,
-                          size: 12, color: AppColors.textSecondary),
-                      const SizedBox(width: 2),
-                      Expanded(
-                        child: Text(
-                          venue.city,
-                          style: const TextStyle(
-                              fontSize: 11, color: AppColors.textSecondary),
-                          overflow: TextOverflow.ellipsis,
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      const Icon(Icons.star_rounded, size: 13, color: AppColors.gold),
+                      const Icon(Icons.star_rounded, size: 16, color: AppColors.gold),
                       const SizedBox(width: 2),
                       Text(
                         venue.rating.toStringAsFixed(1),
                         style: const TextStyle(
-                          fontSize: 11,
+                          fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: AppColors.textPrimary,
                         ),
@@ -465,16 +528,103 @@ class _VenueCard extends StatelessWidget {
                         const SizedBox(width: 2),
                         Text(
                           '(${venue.reviewCount})',
-                          style: const TextStyle(
-                              fontSize: 10, color: AppColors.textSecondary),
+                          style: const TextStyle(fontSize: 11, color: AppColors.textSecondary),
                         ),
                       ],
+                    ],
+                  ),
+                  const SizedBox(height: 6),
+                  Row(
+                    children: [
+                      const Icon(Icons.location_on_outlined, size: 14, color: AppColors.textSecondary),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(
+                          venue.address.isNotEmpty ? '${venue.address}, ${venue.city}' : venue.city,
+                          style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 10),
+                  Row(
+                    children: [
+                      const Icon(Icons.schedule_rounded, size: 14, color: AppColors.textSecondary),
+                      const SizedBox(width: 3),
+                      Text(
+                        venue.hoursLabel,
+                        style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                      ),
+                      const Spacer(),
+                      for (final icon in amenities)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Container(
+                            padding: const EdgeInsets.all(5),
+                            decoration: BoxDecoration(
+                              color: AppColors.cardElevated,
+                              borderRadius: BorderRadius.circular(8),
+                            ),
+                            child: Icon(icon, size: 14, color: AppColors.navy),
+                          ),
+                        ),
                     ],
                   ),
                 ],
               ),
             ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Badge extends StatelessWidget {
+  final String label;
+  final Color color;
+  final IconData icon;
+  const _Badge({required this.label, required this.color, required this.icon});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 5),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.92),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Icon(icon, size: icon == Icons.circle ? 7 : 11, color: Colors.white),
+          const SizedBox(width: 5),
+          Text(
+            label,
+            style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Colors.white),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CourtPlaceholder extends StatelessWidget {
+  const _CourtPlaceholder();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(gradient: AppColors.navyGradient),
+      child: Center(
+        child: Opacity(
+          opacity: 0.35,
+          child: CustomPaint(
+            size: const Size(160, 90),
+            painter: _CourtDiagramPainter(),
+          ),
         ),
       ),
     );

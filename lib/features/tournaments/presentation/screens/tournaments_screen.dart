@@ -60,7 +60,7 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
                 );
               }
               return ListView.separated(
-                padding: const EdgeInsets.all(16),
+                padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
                 itemCount: state.tournaments.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 14),
                 itemBuilder: (_, i) => _TournamentCard(tournament: state.tournaments[i]),

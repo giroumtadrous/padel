@@ -20,6 +20,7 @@ import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/presentation/screens/booking_confirm_screen.dart';
 import 'package:padel/features/booking/presentation/screens/card_payment_screen.dart';
 import 'package:padel/features/booking/presentation/screens/booking_success_screen.dart';
+import 'package:padel/features/booking/presentation/screens/my_bookings_screen.dart';
 import 'package:padel/features/market/presentation/screens/manage_market_screen.dart';
 import 'package:padel/features/market/presentation/screens/market_screen.dart';
 import 'package:padel/features/matches/presentation/screens/match_detail_screen.dart';
@@ -61,6 +62,8 @@ class AppRouter {
             loc.startsWith('/matches/') ||
             loc == '/tournaments' ||
             loc == '/market' ||
+            // Guests see a sign-in prompt inside the Bookings tab itself.
+            loc == '/bookings' ||
             loc == '/about' ||
             loc == '/help-support';
 
@@ -123,7 +126,8 @@ class AppRouter {
               loc.startsWith('/venues') ||
               loc.startsWith('/matches') ||
               loc.startsWith('/tournaments') ||
-              loc.startsWith('/market');
+              loc.startsWith('/market') ||
+              loc.startsWith('/bookings');
           if (isPlayerOnlyRoute && authState.user.hasAdminAccess)
             return '/admin';
         }
@@ -314,6 +318,15 @@ class AppRouter {
                 GoRoute(
                   path: '/profile',
                   builder: (_, __) => const ProfileScreen(),
+                ),
+              ],
+            ),
+            // Index 6 — appended last so existing branch indices stay stable.
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/bookings',
+                  builder: (_, __) => const MyBookingsScreen(),
                 ),
               ],
             ),

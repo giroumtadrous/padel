@@ -7,7 +7,6 @@ import 'package:padel/core/widgets/app_button.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/auth/data/services/auth_service.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
-import 'package:padel/features/booking/presentation/screens/booking_history_screen.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_event.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
@@ -76,7 +75,9 @@ class _ProfileContentState extends State<_ProfileContent> {
           SliverToBoxAdapter(child: _buildNavyHeader(context, user)),
           SliverToBoxAdapter(
             child: Padding(
-              padding: const EdgeInsets.all(16),
+              // Extra bottom room so the last section clears the floating
+              // glass tab bar (its height is folded into padding.bottom).
+              padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -88,9 +89,11 @@ class _ProfileContentState extends State<_ProfileContent> {
                   _buildWalletCard(context, user),
                   const SizedBox(height: 16),
 
-                  // Bookings — merged in from the old dedicated /bookings tab
-                  const BookingsSection(),
-                  const SizedBox(height: 16),
+                  // Bookings now live in their own bottom-bar tab.
+                  if (!user.hasAdminAccess) ...[
+                    _buildMyBookingsShortcut(context),
+                    const SizedBox(height: 16),
+                  ],
 
                   if (!user.phoneVerified) ...[
                     _buildPhoneVerificationBanner(context),
@@ -556,6 +559,59 @@ class _ProfileContentState extends State<_ProfileContent> {
           label: 'Side',
         ),
       ],
+    );
+  }
+
+  Widget _buildMyBookingsShortcut(BuildContext context) {
+    return Material(
+      color: AppColors.card,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: () => context.go('/bookings'),
+        child: Container(
+          padding: const EdgeInsets.all(16),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(color: AppColors.border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 40,
+                height: 40,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withValues(alpha: 0.1),
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: const Icon(Icons.event_note_rounded, color: AppColors.primary, size: 20),
+              ),
+              const SizedBox(width: 14),
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'My Bookings',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.textPrimary,
+                      ),
+                    ),
+                    SizedBox(height: 2),
+                    Text(
+                      'Upcoming games, cancellations and history',
+                      style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              const Icon(Icons.arrow_forward_ios_rounded, size: 14, color: AppColors.textHint),
+            ],
+          ),
+        ),
+      ),
     );
   }
 
