@@ -65,16 +65,19 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
             _createOpenMatch(context, state);
           }
 
-          // Show local notification
           final booking = state.booking;
-          await NotificationService().showBookingConfirmation(
-            venueName: booking.venueName,
-            date: _dateFmt.format(booking.startTime),
-            time: _timeFmt.format(booking.startTime),
-          );
+          // Only say "confirmed" when it is — transfers wait for Malaaby.
+          if (booking.paymentStatus == AppConstants.paymentPaid) {
+            await NotificationService().showBookingConfirmation(
+              venueName: booking.venueName,
+              date: _dateFmt.format(booking.startTime),
+              time: _timeFmt.format(booking.startTime),
+            );
+          }
 
+          // Straight to My Bookings with the new booking opened.
           if (context.mounted) {
-            context.go('/booking/success', extra: booking);
+            context.go('/bookings?booking=${booking.id}&new=1');
           }
         } else if (state is BookingError) {
           ScaffoldMessenger.of(context).showSnackBar(

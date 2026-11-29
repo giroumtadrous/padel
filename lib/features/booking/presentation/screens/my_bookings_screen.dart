@@ -16,7 +16,10 @@ class MyBookingsScreen extends StatelessWidget {
   /// Booking to open (from `/bookings?booking=<id>`, e.g. a notification).
   final String? focusBookingId;
 
-  const MyBookingsScreen({super.key, this.focusBookingId});
+  /// True right after booking: also shows a "Booking confirmed" message.
+  final bool justBooked;
+
+  const MyBookingsScreen({super.key, this.focusBookingId, this.justBooked = false});
 
   @override
   Widget build(BuildContext context) {
@@ -62,6 +65,7 @@ class MyBookingsScreen extends StatelessWidget {
                         key: ValueKey('${user.uid}-$focusBookingId'),
                         showTitle: false,
                         focusBookingId: focusBookingId,
+                        justBooked: justBooked,
                       ),
                     ),
                   ),

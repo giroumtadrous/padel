@@ -17,10 +17,8 @@ import 'package:padel/features/auth/presentation/screens/register_screen.dart';
 import 'package:padel/features/auth/presentation/screens/about_malaaby_screen.dart';
 import 'package:padel/features/auth/presentation/screens/verify_phone_screen.dart';
 import 'package:padel/features/auth/presentation/screens/complete_profile_screen.dart';
-import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/presentation/screens/booking_confirm_screen.dart';
 import 'package:padel/features/booking/presentation/screens/card_payment_screen.dart';
-import 'package:padel/features/booking/presentation/screens/booking_success_screen.dart';
 import 'package:padel/features/booking/presentation/screens/my_bookings_screen.dart';
 import 'package:padel/features/market/presentation/screens/manage_market_screen.dart';
 import 'package:padel/features/market/presentation/screens/market_screen.dart';
@@ -182,14 +180,6 @@ class AppRouter {
           },
         ),
         GoRoute(
-          path: '/booking/success',
-          builder: (_, state) {
-            final booking = state.extra as BookingModel?;
-            if (booking == null) return const ProfileScreen();
-            return BookingSuccessScreen(booking: booking);
-          },
-        ),
-        GoRoute(
           path: '/booking/:bookingId/review',
           builder: (_, state) {
             final extra = state.extra as Map<String, dynamic>? ?? {};
@@ -334,6 +324,7 @@ class AppRouter {
                   path: '/bookings',
                   builder: (_, state) => MyBookingsScreen(
                     focusBookingId: state.uri.queryParameters['booking'],
+                    justBooked: state.uri.queryParameters['new'] == '1',
                   ),
                 ),
               ],

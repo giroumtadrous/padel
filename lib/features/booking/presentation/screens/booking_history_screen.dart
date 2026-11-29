@@ -26,7 +26,10 @@ class BookingsSection extends StatefulWidget {
   final bool showTitle;
   final String? focusBookingId;
 
-  const BookingsSection({super.key, this.showTitle = true, this.focusBookingId});
+  /// The focused booking was just made — greet the player.
+  final bool justBooked;
+
+  const BookingsSection({super.key, this.showTitle = true, this.focusBookingId, this.justBooked = false});
 
   @override
   State<BookingsSection> createState() => _BookingsSectionState();
@@ -60,7 +63,7 @@ class _BookingsSectionState extends State<BookingsSection> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       setState(() => _selectedTab = inUpcoming != null ? 0 : 1);
-      showBookingDetails(context, booking);
+      showBookingDetails(context, booking, justBooked: widget.justBooked);
     });
   }
 
@@ -162,13 +165,13 @@ class _BookingsSectionState extends State<BookingsSection> {
 bool _isActionError(BookingState previous, BookingState current) =>
     current is BookingError && (previous is BookingHistoryLoaded || previous is CancellationSuccess);
 
-void showBookingDetails(BuildContext context, BookingModel booking) {
+void showBookingDetails(BuildContext context, BookingModel booking, {bool justBooked = false}) {
   showModalBottomSheet(
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.surface,
     shape: const RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(22))),
-    builder: (_) => _BookingDetailsSheet(booking: booking),
+    builder: (_) => _BookingDetailsSheet(booking: booking, justBooked: justBooked),
   );
 }
 
@@ -627,7 +630,10 @@ class _Footer extends StatelessWidget {
 
 class _BookingDetailsSheet extends StatelessWidget {
   final BookingModel booking;
-  const _BookingDetailsSheet({required this.booking});
+
+  /// Opened right after booking: show a confirmation banner on top.
+  final bool justBooked;
+  const _BookingDetailsSheet({required this.booking, this.justBooked = false});
 
   @override
   Widget build(BuildContext context) {
@@ -650,6 +656,10 @@ class _BookingDetailsSheet extends StatelessWidget {
                 ),
               ),
               const SizedBox(height: 16),
+              if (justBooked) ...[
+                _JustBookedBanner(confirmed: booking.paymentStatus == AppConstants.paymentPaid),
+                const SizedBox(height: 16),
+              ],
               Row(
                 children: [
                   Expanded(
@@ -669,7 +679,6 @@ class _BookingDetailsSheet extends StatelessWidget {
                 value: '${_timeFmt.format(booking.startTime)} – ${_timeFmt.format(booking.endTime)}',
               ),
               _DetailRow(icon: Icons.timer_outlined, label: 'Duration', value: '${booking.durationMinutes} min'),
-              _DetailRow(icon: Icons.tag_rounded, label: 'Reference', value: ref),
               if (booking.isOpenMatch)
                 const _DetailRow(icon: Icons.group_rounded, label: 'Open match', value: 'Yes'),
               if (status == BookingStatus.cancelled && booking.cancelledAt != null)
@@ -713,7 +722,11 @@ class _BookingDetailsSheet extends StatelessWidget {
                   ),
                 ),
               ],
-              const SizedBox(height: 8),
+              const SizedBox(height: 14),
+              Center(
+                child: Text('Booking ref $ref', style: const TextStyle(fontSize: 11.5, color: AppColors.textHint)),
+              ),
+              const SizedBox(height: 4),
             ],
           ),
         ),
@@ -757,6 +770,49 @@ class _DetailRow extends StatelessWidget {
           Text(label, style: Theme.of(context).textTheme.bodyMedium),
           const Spacer(),
           Text(value, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+        ],
+      ),
+    );
+  }
+}
+
+class _JustBookedBanner extends StatelessWidget {
+  final bool confirmed;
+  const _JustBookedBanner({required this.confirmed});
+
+  @override
+  Widget build(BuildContext context) {
+    final color = confirmed ? AppColors.success : AppColors.secondary;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: color.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: color.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(confirmed ? Icons.check_circle_rounded : Icons.hourglass_top_rounded, color: color, size: 30),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  confirmed ? 'Booking confirmed 🎉' : 'Booking received',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: color),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  confirmed
+                      ? 'See you on the court!'
+                      : "We're checking your payment screenshot and will notify you.",
+                  style: const TextStyle(fontSize: 12.5, color: AppColors.textPrimary),
+                ),
+              ],
+            ),
+          ),
         ],
       ),
     );
