@@ -186,7 +186,7 @@ class _DashboardBody extends StatelessWidget {
             const SizedBox(height: 12),
           ],
           OutlinedButton.icon(
-            onPressed: () => context.push('/admin/payments?venueId=${managed.venueId}'),
+            onPressed: () => context.go('/payments'),
             style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
             icon: const Icon(Icons.fact_check_rounded, size: 20),
             label: const Text('Review deposit payments'),

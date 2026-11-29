@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_constants.dart';
+import 'package:padel/features/auth/data/models/user_model.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/data/models/time_slot_model.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
@@ -480,6 +483,68 @@ class BookingService {
         });
       }
     });
+  }
+
+  /// Every deposit waiting for review that [user] may act on, soonest game
+  /// first. App admins see all venues; venue owners their venues; court
+  /// admins only their courts (each query matches what Firestore rules allow).
+  Stream<List<BookingModel>> pendingPaymentsFor(UserModel user) {
+    final col = _db
+        .collection(AppConstants.bookingsCollection)
+        .where('paymentStatus', isEqualTo: AppConstants.paymentPending);
+
+    final queries = <Query<Map<String, dynamic>>>[];
+    if (user.isAdmin) {
+      queries.add(col);
+    } else {
+      for (final venueId in user.managedVenueIds) {
+        queries.add(col.where('venueId', isEqualTo: venueId));
+      }
+      for (final scoped in user.managedCourtIds) {
+        final parts = scoped.split('::');
+        if (parts.length != 2 || user.managedVenueIds.contains(parts[0])) continue;
+        queries.add(col.where('venueId', isEqualTo: parts[0]).where('courtId', isEqualTo: parts[1]));
+      }
+    }
+    if (queries.isEmpty) return Stream.value(const []);
+
+    // Merge the live results of every query into one de-duplicated list.
+    late final StreamController<List<BookingModel>> controller;
+    final latest = List<List<BookingModel>?>.filled(queries.length, null);
+    final subs = <StreamSubscription<dynamic>>[];
+    void emit() {
+      if (latest.any((l) => l == null)) return;
+      final byId = <String, BookingModel>{
+        for (final list in latest) for (final b in list!) b.id: b,
+      };
+      final merged = byId.values
+          .where((b) => b.status != BookingStatus.cancelled)
+          .toList()
+        ..sort((a, b) => a.startTime.compareTo(b.startTime));
+      controller.add(merged);
+    }
+
+    controller = StreamController<List<BookingModel>>(
+      onListen: () {
+        for (var i = 0; i < queries.length; i++) {
+          subs.add(queries[i].snapshots().listen(
+            (snap) {
+              latest[i] = [
+                for (final d in snap.docs) BookingModel.fromJson({...d.data(), 'id': d.id}),
+              ];
+              emit();
+            },
+            onError: controller.addError,
+          ));
+        }
+      },
+      onCancel: () async {
+        for (final s in subs) {
+          await s.cancel();
+        }
+      },
+    );
+    return controller.stream;
   }
 
   /// Bookings across a venue awaiting manual-payment proof review.

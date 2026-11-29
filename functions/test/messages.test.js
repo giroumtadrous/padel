@@ -50,9 +50,11 @@ test('reminderMessage: short notice says minutes', () => {
 test('newBookingMessage flags deposits that need review', () => {
   const pending = m.newBookingMessage(booking({ paymentStatus: 'pending_verification' }));
   assert.match(pending.title, /payment to review/);
-  assert.equal(pending.route, '/admin');
+  assert.equal(pending.route, '/payments');
+  assert.match(pending.message, /Smash Padel Club · Court 1/);
   const paid = m.newBookingMessage(booking());
   assert.equal(paid.title, 'New booking');
+  assert.equal(paid.route, '/admin');
 });
 
 test('wasCancelledByPlayer ignores admin payment rejections', () => {

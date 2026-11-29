@@ -136,8 +136,14 @@ async function venueManagersFor(booking) {
   return [...ids].filter(Boolean);
 }
 
-async function notifyManagers(booking, bookingId, msg) {
+async function notifyManagers(booking, bookingId, msg, { includeAppAdmins = false } = {}) {
   const managers = await venueManagersFor(booking);
+  if (includeAppAdmins) {
+    const admins = await db.collection('users').where('role', '==', 'admin').get();
+    admins.forEach((d) => {
+      if (d.id !== booking.userId && !managers.includes(d.id)) managers.push(d.id);
+    });
+  }
   if (managers.length === 0) return 0;
   const batch = db.batch();
   for (const userId of managers) {
@@ -161,8 +167,11 @@ exports.notifyVenueOnNewBooking = onDocumentCreated('bookings/{bookingId}', asyn
   if (!snap) return;
   const booking = toBooking(snap.data());
   if (!booking.venueId || booking.status === 'cancelled') return;
-  const count = await notifyManagers(booking, snap.id, newBookingMessage(booking));
-  logger.info('New booking alert', { bookingId: snap.id, managers: count });
+  const msg = newBookingMessage(booking);
+  // Malaaby admins review deposits too, so they hear about those as well.
+  const alsoAdmins = booking.paymentStatus === 'pending_verification';
+  const count = await notifyManagers(booking, snap.id, msg, { includeAppAdmins: alsoAdmins });
+  logger.info('New booking alert', { bookingId: snap.id, recipients: count });
 });
 
 exports.notifyVenueOnCancellation = onDocumentUpdated('bookings/{bookingId}', async (event) => {

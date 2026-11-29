@@ -202,9 +202,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
               onRevenueTap: () =>
                   context.go('/admin/revenue?venueId=${state.venue.id}'),
               onPaymentsTap: () =>
-                  context.go('/admin/payments?venueId=${state.venue.id}'),
-              onTournamentsTap: () => context.go('/admin/tournaments'),
-              onMarketTap: () => context.go('/admin/market'),
+                  context.go('/payments'),
+              onTournamentsTap: () => context.go('/manage/tournaments'),
+              onMarketTap: () => context.go('/manage/market'),
               onSkillRequestsTap: () => context.go('/admin/skill-requests'),
               onReviewsTap: () =>
                   context.go('/admin/reviews?venueId=${state.venue.id}'),

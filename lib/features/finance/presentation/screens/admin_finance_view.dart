@@ -133,9 +133,20 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
           ),
           if (totals.pendingReviews > 0) ...[
             const SizedBox(height: 12),
-            InfoNote(
-              '${totals.pendingReviews} deposit${totals.pendingReviews == 1 ? '' : 's'} waiting for review across venues. '
-              'Open a venue below to see where.',
+            Material(
+              color: AppColors.warning.withValues(alpha: 0.15),
+              borderRadius: BorderRadius.circular(14),
+              child: ListTile(
+                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
+                leading: const Icon(Icons.fact_check_rounded, color: AppColors.textPrimary),
+                title: Text(
+                  '${totals.pendingReviews} deposit${totals.pendingReviews == 1 ? '' : 's'} waiting for review',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
+                ),
+                trailing: const Text('Review',
+                    style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
+                onTap: () => context.go('/payments'),
+              ),
             ),
           ],
           const SizedBox(height: 18),

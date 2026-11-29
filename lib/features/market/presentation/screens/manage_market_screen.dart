@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_button.dart';
+import 'package:padel/core/widgets/app_error_view.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
@@ -55,17 +55,26 @@ class _ManageMarketScreenState extends State<ManageMarketScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Manage Market'),
-        leading: BackButton(onPressed: () => context.go('/admin')),
-        actions: [
-          IconButton(onPressed: _showCreateSheet, icon: const Icon(Icons.add_rounded)),
-        ],
+        automaticallyImplyLeading: false,
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showCreateSheet,
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('New listing', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       body: _loading
           ? const AppLoadingSpinner()
           : _items.isEmpty
-              ? const Center(child: Text('No listings yet. Add one!'))
+              ? const AppEmptyView(
+                  title: 'No listings yet',
+                  subtitle: 'Tap "New listing" to add gear — players see it in their Market tab.',
+                  icon: Icons.storefront_outlined,
+                )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  // Room for the "New" button and the floating tab bar.
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 96 + MediaQuery.paddingOf(context).bottom),
                   itemCount: _items.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (_, i) => _MarketAdminCard(

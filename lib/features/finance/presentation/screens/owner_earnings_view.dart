@@ -183,11 +183,7 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
             const SizedBox(height: 12),
             _PendingReviewCard(
               count: pending,
-              onReview: () async {
-                final venueId = ledgers.firstWhere((l) => l.pendingReviews > 0).venueId;
-                await context.push('/admin/payments?venueId=$venueId');
-                _load();
-              },
+              onReview: () => context.go('/payments'),
             ),
           ],
           const SizedBox(height: 18),
@@ -249,7 +245,7 @@ class _PendingReviewCard extends StatelessWidget {
               const SizedBox(width: 10),
               Expanded(
                 child: Text(
-                  '$count deposit${count == 1 ? '' : 's'} waiting for your review. '
+                  '$count deposit${count == 1 ? '' : 's'} waiting for review. '
                   'They count once approved.',
                   style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
                 ),

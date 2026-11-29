@@ -15,6 +15,7 @@ const REMINDER_WINDOW_MINUTES = 75;
 const ROUTES = {
   booking: '/bookings',
   venueAdmin: '/admin',
+  payments: '/payments',
 };
 
 /** "18:30" in Cairo time. */
@@ -70,9 +71,9 @@ function newBookingMessage(booking) {
   return {
     type: 'new_booking',
     title: needsReview ? 'New booking — payment to review' : 'New booking',
-    message: `${booking.courtName || 'A court'} · ${when}` +
-      (needsReview ? '. Check the deposit proof and approve it.' : '.'),
-    route: ROUTES.venueAdmin,
+    message: `${booking.venueName ? `${booking.venueName} · ` : ''}${booking.courtName || 'A court'} · ${when}` +
+      (needsReview ? '. Check the deposit screenshot and approve it.' : '.'),
+    route: needsReview ? ROUTES.payments : ROUTES.venueAdmin,
   };
 }
 

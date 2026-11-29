@@ -4,7 +4,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:padel/features/admin/presentation/screens/admin_dashboard_screen.dart';
 import 'package:padel/features/admin/presentation/screens/manage_courts_screen.dart';
-import 'package:padel/features/admin/presentation/screens/payment_verification_screen.dart';
+import 'package:padel/features/admin/presentation/screens/pending_payments_screen.dart';
 import 'package:padel/features/admin/presentation/screens/revenue_screen.dart';
 import 'package:padel/features/admin/presentation/screens/user_profile_view_screen.dart';
 import 'package:padel/features/finance/presentation/screens/venue_statement_screen.dart';
@@ -68,8 +68,16 @@ class AppRouter {
             loc == '/about' ||
             loc == '/help-support';
 
+        // Old deep links (and notifications) to the per-venue admin screens
+        // now live in their own bottom-bar tabs.
+        if (loc.startsWith('/admin/payments')) return '/payments';
+        if (loc == '/admin/tournaments') return '/manage/tournaments';
+        if (loc == '/admin/market') return '/manage/market';
+
         final requiresAuthRoute =
             loc == '/profile' ||
+            loc == '/payments' ||
+            loc.startsWith('/manage') ||
             loc == '/wallet' ||
             loc == '/complete-profile' ||
             loc == '/verify-phone' ||
@@ -118,8 +126,14 @@ class AppRouter {
             return homeRoute;
           }
 
-          if (loc.startsWith('/admin') && !authState.user.hasAdminAccess)
+          if ((loc.startsWith('/admin') || loc == '/payments') &&
+              !authState.user.hasAdminAccess) {
             return '/venues';
+          }
+          // Tournaments / market management is for Malaaby admins only.
+          if (loc.startsWith('/manage') && !authState.user.isAdmin) {
+            return authState.user.hasAdminAccess ? '/admin' : '/venues';
+          }
 
           // Admins only get the Dashboard + Profile tabs — no player-facing
           // browsing surfaces.
@@ -279,20 +293,6 @@ class AppRouter {
                       ),
                     ),
                     GoRoute(
-                      path: 'payments',
-                      builder: (_, state) => PaymentVerificationScreen(
-                        venueId: state.uri.queryParameters['venueId'] ?? '',
-                      ),
-                    ),
-                    GoRoute(
-                      path: 'tournaments',
-                      builder: (_, __) => const ManageTournamentsScreen(),
-                    ),
-                    GoRoute(
-                      path: 'market',
-                      builder: (_, __) => const ManageMarketScreen(),
-                    ),
-                    GoRoute(
                       path: 'skill-requests',
                       builder: (_, __) => const SkillRequestsScreen(),
                     ),
@@ -333,6 +333,31 @@ class AppRouter {
                 GoRoute(
                   path: '/bookings',
                   builder: (_, __) => const MyBookingsScreen(),
+                ),
+              ],
+            ),
+            // 7–9: admin / venue-manager tabs (see MainShell).
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/payments',
+                  builder: (_, __) => const PendingPaymentsScreen(),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/manage/tournaments',
+                  builder: (_, __) => const ManageTournamentsScreen(),
+                ),
+              ],
+            ),
+            StatefulShellBranch(
+              routes: [
+                GoRoute(
+                  path: '/manage/market',
+                  builder: (_, __) => const ManageMarketScreen(),
                 ),
               ],
             ),

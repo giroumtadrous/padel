@@ -1,10 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_button.dart';
+import 'package:padel/core/widgets/app_error_view.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/admin/data/services/admin_service.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
@@ -42,7 +42,8 @@ class _ManageTournamentsScreenState extends State<ManageTournamentsScreen> {
     setState(() => _loading = true);
     final adminService = context.read<AdminService>();
     final tournamentService = context.read<TournamentService>();
-    final venues = await adminService.getAdminVenues(_adminId);
+    // Malaaby admins can host a tournament at any venue.
+    final venues = await adminService.getAllVenues();
     final tournaments = await tournamentService.getAdminTournaments(_adminId);
     if (!mounted) return;
     setState(() {
@@ -58,17 +59,26 @@ class _ManageTournamentsScreenState extends State<ManageTournamentsScreen> {
       backgroundColor: AppColors.background,
       appBar: AppBar(
         title: const Text('Manage Tournaments'),
-        leading: BackButton(onPressed: () => context.go('/admin')),
-        actions: [
-          IconButton(onPressed: _showCreateSheet, icon: const Icon(Icons.add_rounded)),
-        ],
+        automaticallyImplyLeading: false,
+      ),
+      floatingActionButton: FloatingActionButton.extended(
+        onPressed: _showCreateSheet,
+        backgroundColor: AppColors.primary,
+        foregroundColor: Colors.white,
+        icon: const Icon(Icons.add_rounded),
+        label: const Text('New tournament', style: TextStyle(fontWeight: FontWeight.w700)),
       ),
       body: _loading
           ? const AppLoadingSpinner()
           : _tournaments.isEmpty
-              ? const Center(child: Text('No tournaments yet. Add one!'))
+              ? const AppEmptyView(
+                  title: 'No tournaments yet',
+                  subtitle: 'Tap "New tournament" to create one — players see it in their Tournaments tab.',
+                  icon: Icons.emoji_events_outlined,
+                )
               : ListView.separated(
-                  padding: const EdgeInsets.all(16),
+                  // Room for the "New" button and the floating tab bar.
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 96 + MediaQuery.paddingOf(context).bottom),
                   itemCount: _tournaments.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 12),
                   itemBuilder: (_, i) => _TournamentAdminCard(

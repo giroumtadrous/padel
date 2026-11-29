@@ -116,3 +116,15 @@ test('venue owner cannot read another venue\'s bookings', () =>
   assertFails(getDocs(query(collection(dbAs('owner'), 'bookings'), where('venueId', '==', 'v2')))));
 test('admin can read all bookings (finance dashboard)', () =>
   assertSucceeds(getDocs(collection(dbAs('boss'), 'bookings'))));
+
+// ── Payments tab queries (BookingService.pendingPaymentsFor) ───────────────
+const pendingQ = (db, ...extra) =>
+  getDocs(query(collection(db, 'bookings'), where('paymentStatus', '==', 'pending_verification'), ...extra));
+
+test('admin can list every pending deposit', () => assertSucceeds(pendingQ(dbAs('boss'))));
+test('venue owner can list pending deposits for their venue', () =>
+  assertSucceeds(pendingQ(dbAs('owner'), where('venueId', '==', 'v1'))));
+test('court admin can list pending deposits for their court', () =>
+  assertSucceeds(pendingQ(dbAs('courtAdmin'), where('venueId', '==', 'v1'), where('courtId', '==', 'c1'))));
+test('venue owner cannot list every pending deposit', () => assertFails(pendingQ(dbAs('owner'))));
+test('player cannot list pending deposits', () => assertFails(pendingQ(dbAs('player'), where('venueId', '==', 'v1'))));
