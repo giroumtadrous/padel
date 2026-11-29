@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:padel/core/utils/phone_number.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_button.dart';
 import 'package:padel/features/auth/data/services/auth_service.dart';
@@ -59,11 +60,14 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
   _resendToken; // Add this state variable to your State class if you want to store it for resending
 
   Future<void> _sendCode() async {
-    final phone = _phoneCtrl.text.trim();
-    if (phone.isEmpty) {
-      _showSnack('Please enter your phone number.');
+    final error = PhoneNumber.validate(_phoneCtrl.text);
+    if (error != null) {
+      _showSnack(error);
       return;
     }
+    // Show the user exactly which number the code goes to (+20…).
+    final phone = PhoneNumber.normalize(_phoneCtrl.text)!;
+    _phoneCtrl.text = phone;
 
     setState(() => _sending = true);
     try {
@@ -201,7 +205,8 @@ class _VerifyPhoneScreenState extends State<VerifyPhoneScreen> {
                       keyboardType: TextInputType.phone,
                       decoration: const InputDecoration(
                         labelText: 'Phone number',
-                        hintText: '+201234567890',
+                        hintText: '01012345678',
+                        helperText: 'With or without +20',
                         prefixIcon: Icon(Icons.phone_outlined),
                       ),
                     ),

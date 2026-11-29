@@ -9,6 +9,7 @@ import 'package:flutter/foundation.dart'
 import 'package:google_sign_in/google_sign_in.dart';
 import 'package:sign_in_with_apple/sign_in_with_apple.dart';
 import 'package:padel/core/constants/app_constants.dart';
+import 'package:padel/core/utils/phone_number.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
 
@@ -101,12 +102,27 @@ class AuthService {
     return 'phone_$digest@phone.malaaby.local';
   }
 
+  /// Accepts the number in any format (010…, +20 10…, Arabic digits…).
   Future<UserModel> signInWithPhoneAndPassword({
     required String phoneNumber,
     required String password,
   }) async {
-    final loginEmail = _phoneLoginEmail(phoneNumber);
-    return signInWithEmailAndPassword(loginEmail, password);
+    final normalized = PhoneNumber.normalize(phoneNumber) ?? phoneNumber;
+    final loginEmail = _phoneLoginEmail(normalized);
+    try {
+      return await signInWithEmailAndPassword(loginEmail, password);
+    } on FirebaseAuthException catch (e) {
+      // Accounts created before numbers were normalized are keyed on exactly
+      // what the user typed back then; retry with that before giving up.
+      final legacyEmail = _phoneLoginEmail(phoneNumber);
+      const notFound = {'invalid-credential', 'user-not-found', 'wrong-password'};
+      if (legacyEmail == loginEmail || !notFound.contains(e.code)) rethrow;
+      try {
+        return await signInWithEmailAndPassword(legacyEmail, password);
+      } on FirebaseAuthException {
+        throw e;
+      }
+    }
   }
 
   Future<UserModel> signUpWithPhoneAndPassword({
@@ -116,6 +132,7 @@ class AuthService {
     required double skillLevel,
     required String preferredSide,
   }) async {
+    phoneNumber = PhoneNumber.normalize(phoneNumber) ?? phoneNumber;
     final loginEmail = _phoneLoginEmail(phoneNumber);
     final credential = await _auth.createUserWithEmailAndPassword(
       email: loginEmail,
@@ -197,6 +214,7 @@ class AuthService {
   }
 
   Future<String> sendPhoneAuthCode(String phoneNumber) async {
+    phoneNumber = PhoneNumber.normalize(phoneNumber) ?? phoneNumber;
     if (kIsWeb) {
       final confirmation = await _auth.signInWithPhoneNumber(phoneNumber);
       _pendingPhoneConfirmation = confirmation;
@@ -232,6 +250,7 @@ class AuthService {
     double? skillLevel,
     String? preferredSide,
   }) async {
+    phoneNumber = PhoneNumber.normalize(phoneNumber) ?? phoneNumber;
     UserCredential credential;
     if (kIsWeb) {
       final confirmation = _pendingPhoneConfirmation;
@@ -616,6 +635,12 @@ class AuthService {
     void Function(PhoneAuthCredential credential)? onAutoVerified,
     int? forceResendingToken,
   }) async {
+    final normalized = PhoneNumber.normalize(phoneNumber);
+    if (normalized == null) {
+      onFailed('Enter a valid mobile number, e.g. 01012345678');
+      return;
+    }
+    phoneNumber = normalized;
     await _auth.verifyPhoneNumber(
       phoneNumber: phoneNumber,
       forceResendingToken: forceResendingToken,
@@ -656,6 +681,7 @@ class AuthService {
     required String uid,
     required String phoneNumber,
   }) async {
+    phoneNumber = PhoneNumber.normalize(phoneNumber) ?? phoneNumber;
     final user = _auth.currentUser;
     if (user == null) throw Exception('Not signed in');
 

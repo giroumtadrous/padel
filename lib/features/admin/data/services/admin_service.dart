@@ -1,6 +1,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_constants.dart';
+import 'package:padel/core/utils/phone_number.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
@@ -174,12 +175,20 @@ class AdminService {
     required String venueId,
     required String adminPhone,
   }) async {
-    final normalizedPhone = adminPhone.trim();
-    final userQuery = await _db
+    final normalizedPhone = PhoneNumber.normalize(adminPhone) ?? adminPhone.trim();
+    var userQuery = await _db
         .collection(AppConstants.usersCollection)
         .where('phone', isEqualTo: normalizedPhone)
         .limit(1)
         .get();
+    if (userQuery.docs.isEmpty && adminPhone.trim() != normalizedPhone) {
+      // Older accounts store the number exactly as it was typed.
+      userQuery = await _db
+          .collection(AppConstants.usersCollection)
+          .where('phone', isEqualTo: adminPhone.trim())
+          .limit(1)
+          .get();
+    }
     if (userQuery.docs.isEmpty) {
       throw Exception('No account found for $normalizedPhone');
     }

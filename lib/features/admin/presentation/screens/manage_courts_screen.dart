@@ -153,7 +153,7 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
           keyboardType: TextInputType.phone,
           decoration: const InputDecoration(
             labelText: 'Owner phone number',
-            hintText: '+201234567890',
+            hintText: '01012345678',
           ),
         ),
         actions: [

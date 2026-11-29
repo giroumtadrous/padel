@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:padel/core/utils/phone_number.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_button.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
@@ -31,7 +32,7 @@ class _LoginScreenState extends State<LoginScreen> {
     if (!_formKey.currentState!.validate()) return;
     context.read<AuthBloc>().add(
       AuthLoginWithPhonePassword(
-        phoneNumber: _phoneCtrl.text.trim(),
+        phoneNumber: PhoneNumber.normalize(_phoneCtrl.text) ?? _phoneCtrl.text.trim(),
         password: _passwordCtrl.text,
       ),
     );
@@ -131,15 +132,10 @@ class _LoginScreenState extends State<LoginScreen> {
       textInputAction: TextInputAction.next,
       decoration: const InputDecoration(
         labelText: 'Phone number',
-        hintText: '+201234567890',
+        hintText: '01012345678',
         prefixIcon: Icon(Icons.phone_outlined, size: 20),
       ),
-      validator: (v) {
-        if (v == null || v.trim().isEmpty) return 'Phone number is required';
-        if (!v.trim().startsWith('+'))
-          return 'Use international format, e.g. +201234567890';
-        return null;
-      },
+      validator: PhoneNumber.validate,
     );
   }
 
