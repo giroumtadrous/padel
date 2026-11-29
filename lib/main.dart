@@ -1,4 +1,6 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -31,6 +33,16 @@ void main() async {
   WidgetsFlutterBinding.ensureInitialized();
 
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
+
+  // Emulators (and sideloaded debug builds) fail Play Integrity, so phone
+  // auth is rejected with "Invalid app info in play_integrity_token" and no
+  // SMS is sent. In Android debug builds, use the reCAPTCHA check instead —
+  // it still sends a real SMS. Release builds keep using Play Integrity.
+  if (kDebugMode && !kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+    try {
+      await FirebaseAuth.instance.setSettings(forceRecaptchaFlow: true);
+    } catch (_) {}
+  }
 
   // Initialise push notifications — non-critical, ignore failures on emulators
   try {
