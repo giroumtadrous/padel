@@ -1,0 +1,117 @@
+'use strict';
+
+/**
+ * Pure helpers that build notification content. Kept free of Firebase
+ * imports so they can be unit-tested with `node --test`.
+ */
+
+const TIME_ZONE = 'Africa/Cairo';
+
+/** How far ahead (minutes) the reminder job looks for games. The job runs
+ *  every 15 minutes, so each game gets its reminder ~60–75 minutes ahead. */
+const REMINDER_WINDOW_MINUTES = 75;
+
+/** Screen the app should open when the notification is tapped. */
+const ROUTES = {
+  booking: '/bookings',
+  venueAdmin: '/admin',
+};
+
+/** "18:30" in Cairo time. */
+function formatTime(date) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONE,
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  }).format(date);
+}
+
+/** "Sat 29 Nov" in Cairo time. */
+function formatDay(date) {
+  return new Intl.DateTimeFormat('en-GB', {
+    timeZone: TIME_ZONE,
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  }).format(date);
+}
+
+/** Should this booking get a reminder now? */
+function needsReminder(booking, now) {
+  if (!booking || booking.reminderSent) return false;
+  if (booking.status !== 'upcoming') return false;
+  if (booking.paymentStatus === 'rejected') return false;
+  const start = booking.startTime;
+  if (!(start instanceof Date)) return false;
+  const minutesAway = (start.getTime() - now.getTime()) / 60000;
+  return minutesAway > 0 && minutesAway <= REMINDER_WINDOW_MINUTES;
+}
+
+function reminderMessage(booking, now) {
+  const minutesAway = Math.max(1, Math.round((booking.startTime.getTime() - now.getTime()) / 60000));
+  const when = minutesAway >= 55
+    ? 'in about an hour'
+    : `in ${minutesAway} min`;
+  const place = [booking.courtName, booking.venueName].filter(Boolean).join(' · ');
+  return {
+    type: 'booking_reminder',
+    title: 'Your game starts soon 🎾',
+    message: `${place || 'Your court'} at ${formatTime(booking.startTime)} — ${when}. Don't be late!`,
+    route: ROUTES.booking,
+  };
+}
+
+function newBookingMessage(booking) {
+  const when = booking.startTime instanceof Date
+    ? `${formatDay(booking.startTime)} at ${formatTime(booking.startTime)}`
+    : booking.date || '';
+  const needsReview = booking.paymentStatus === 'pending_verification';
+  return {
+    type: 'new_booking',
+    title: needsReview ? 'New booking — payment to review' : 'New booking',
+    message: `${booking.courtName || 'A court'} · ${when}` +
+      (needsReview ? '. Check the deposit proof and approve it.' : '.'),
+    route: ROUTES.venueAdmin,
+  };
+}
+
+function cancelledBookingMessage(booking) {
+  const when = booking.startTime instanceof Date
+    ? `${formatDay(booking.startTime)} at ${formatTime(booking.startTime)}`
+    : booking.date || '';
+  return {
+    type: 'booking_cancelled',
+    title: 'Booking cancelled',
+    message: `${booking.courtName || 'A court'} · ${when} was cancelled by the player. The slot is free again.`,
+    route: ROUTES.venueAdmin,
+  };
+}
+
+/** True when a booking went from active to cancelled by the player
+ *  (not by an admin rejecting the payment — the player is told about that). */
+function wasCancelledByPlayer(before, after) {
+  return before.status !== 'cancelled' &&
+    after.status === 'cancelled' &&
+    after.paymentStatus !== 'rejected';
+}
+
+/** Firestore Timestamps → Dates for the fields the helpers read. */
+function toBooking(data) {
+  const toDate = (v) => (v && typeof v.toDate === 'function' ? v.toDate() : v);
+  return { ...data, startTime: toDate(data.startTime), endTime: toDate(data.endTime) };
+}
+
+module.exports = {
+  TIME_ZONE,
+  REMINDER_WINDOW_MINUTES,
+  ROUTES,
+  formatTime,
+  formatDay,
+  needsReminder,
+  reminderMessage,
+  newBookingMessage,
+  cancelledBookingMessage,
+  wasCancelledByPlayer,
+  toBooking,
+};

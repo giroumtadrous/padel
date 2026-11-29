@@ -1,0 +1,74 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const m = require('../lib/messages');
+const { tokensFor } = require('../lib/push');
+
+// 2026-11-29 16:00 UTC = 18:00 in Cairo (UTC+2).
+const now = new Date('2026-11-29T16:00:00Z');
+const inMinutes = (min) => new Date(now.getTime() + min * 60000);
+
+const booking = (over = {}) => ({
+  userId: 'u1',
+  venueId: 'v1',
+  courtId: 'c1',
+  venueName: 'Smash Padel Club',
+  courtName: 'Court 1',
+  status: 'upcoming',
+  paymentStatus: 'paid',
+  startTime: inMinutes(65),
+  ...over,
+});
+
+test('needsReminder: game 65 min away gets a reminder', () => {
+  assert.equal(m.needsReminder(booking(), now), true);
+});
+
+test('needsReminder: skips games too far away, past, cancelled, rejected or already reminded', () => {
+  assert.equal(m.needsReminder(booking({ startTime: inMinutes(120) }), now), false);
+  assert.equal(m.needsReminder(booking({ startTime: inMinutes(-5) }), now), false);
+  assert.equal(m.needsReminder(booking({ status: 'cancelled' }), now), false);
+  assert.equal(m.needsReminder(booking({ paymentStatus: 'rejected' }), now), false);
+  assert.equal(m.needsReminder(booking({ reminderSent: true }), now), false);
+  assert.equal(m.needsReminder(booking({ startTime: 'not a date' }), now), false);
+});
+
+test('reminderMessage uses Cairo time and routes to bookings', () => {
+  const msg = m.reminderMessage(booking(), now);
+  assert.equal(msg.type, 'booking_reminder');
+  assert.equal(msg.route, '/bookings');
+  assert.match(msg.message, /Court 1 · Smash Padel Club at 19:05/);
+  assert.match(msg.message, /in about an hour/);
+});
+
+test('reminderMessage: short notice says minutes', () => {
+  const msg = m.reminderMessage(booking({ startTime: inMinutes(20) }), now);
+  assert.match(msg.message, /in 20 min/);
+});
+
+test('newBookingMessage flags deposits that need review', () => {
+  const pending = m.newBookingMessage(booking({ paymentStatus: 'pending_verification' }));
+  assert.match(pending.title, /payment to review/);
+  assert.equal(pending.route, '/admin');
+  const paid = m.newBookingMessage(booking());
+  assert.equal(paid.title, 'New booking');
+});
+
+test('wasCancelledByPlayer ignores admin payment rejections', () => {
+  assert.equal(m.wasCancelledByPlayer({ status: 'upcoming' }, { status: 'cancelled', paymentStatus: 'paid' }), true);
+  assert.equal(m.wasCancelledByPlayer({ status: 'upcoming' }, { status: 'cancelled', paymentStatus: 'rejected' }), false);
+  assert.equal(m.wasCancelledByPlayer({ status: 'cancelled' }, { status: 'cancelled' }), false);
+});
+
+test('toBooking converts Firestore Timestamps', () => {
+  const ts = { toDate: () => now };
+  assert.equal(m.toBooking({ startTime: ts }).startTime, now);
+});
+
+test('tokensFor merges the token list with the legacy single token', () => {
+  assert.deepEqual(tokensFor({ fcmTokens: ['a', 'b'], fcmToken: 'b' }).sort(), ['a', 'b']);
+  assert.deepEqual(tokensFor({ fcmToken: 'x' }), ['x']);
+  assert.deepEqual(tokensFor({}), []);
+  assert.deepEqual(tokensFor(undefined), []);
+});

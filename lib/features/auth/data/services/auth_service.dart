@@ -4,6 +4,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:crypto/crypto.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart'
     show TargetPlatform, defaultTargetPlatform, kIsWeb;
 import 'package:google_sign_in/google_sign_in.dart';
@@ -469,6 +470,9 @@ class AuthService {
   }
 
   Future<void> signOut() async {
+    // Must happen while still signed in (Firestore rules).
+    final uid = _auth.currentUser?.uid;
+    if (uid != null && !kIsWeb) await _removeThisDeviceToken(uid);
     if (kIsWeb) {
       await _auth.signOut();
     } else {
@@ -817,10 +821,27 @@ class AuthService {
   }
 
   /// Saves FCM token to user document.
+  /// Registers this device for push. Users can be signed in on several
+  /// devices, so tokens are kept as a list; `fcmToken` (the latest device)
+  /// is kept for older code that reads a single token.
   Future<void> saveFcmToken(String uid, String token) async {
     await _db.collection(AppConstants.usersCollection).doc(uid).update({
+      'fcmTokens': FieldValue.arrayUnion([token]),
       'fcmToken': token,
     });
+  }
+
+  /// Stops pushes to this device for [uid] (called on sign-out).
+  Future<void> _removeThisDeviceToken(String uid) async {
+    try {
+      final token = await FirebaseMessaging.instance.getToken();
+      if (token == null) return;
+      await _db.collection(AppConstants.usersCollection).doc(uid).update({
+        'fcmTokens': FieldValue.arrayRemove([token]),
+      });
+    } catch (_) {
+      // Non-critical: dead tokens are also cleaned up by the Cloud Function.
+    }
   }
 
   Future<void> _deleteAssociatedUserData(String uid) async {

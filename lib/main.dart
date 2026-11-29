@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
@@ -129,19 +131,60 @@ class _AppView extends StatefulWidget {
 
 class _AppViewState extends State<_AppView> {
   late final _router = AppRouter.router(context);
+  final _subscriptions = <StreamSubscription<dynamic>>[];
+  String? _tokenSavedForUid;
 
   @override
   void initState() {
     super.initState();
-    // When auth state changes to authenticated, save FCM token
-    context.read<AuthBloc>().stream.listen((state) async {
+    final authBloc = context.read<AuthBloc>();
+    final notifications = NotificationService();
+
+    // Register this device for push once per signed-in user.
+    _subscriptions.add(authBloc.stream.listen((state) async {
       if (state is AuthAuthenticated) {
-        final token = await NotificationService().getToken();
-        if (token != null && mounted) {
-          context.read<AuthBloc>().add(SaveFcmToken(token));
+        if (_tokenSavedForUid == state.user.uid) return;
+        _tokenSavedForUid = state.user.uid;
+        try {
+          final token = await notifications.getToken();
+          if (token != null && mounted) authBloc.add(SaveFcmToken(token));
+        } catch (_) {
+          // e.g. iOS simulator / APNs not ready yet — onTokenRefresh retries.
+          _tokenSavedForUid = null;
         }
+      } else if (state is AuthUnauthenticated) {
+        _tokenSavedForUid = null;
       }
-    });
+    }));
+
+    // Firebase occasionally rotates the device token — keep it current.
+    _subscriptions.add(notifications.onTokenRefresh.listen((token) {
+      if (authBloc.state is AuthAuthenticated) authBloc.add(SaveFcmToken(token));
+    }));
+
+    // Tapping a notification opens the screen it is about.
+    _subscriptions.add(notifications.onNotificationTap.listen(_openFromNotification));
+    final launchRoute = notifications.takeLaunchRoute();
+    if (launchRoute != null) _openFromNotification(launchRoute);
+  }
+
+  /// Waits until sign-in has been restored (so the router doesn't bounce the
+  /// user back to the splash screen), then opens [route].
+  Future<void> _openFromNotification(String route) async {
+    final authBloc = context.read<AuthBloc>();
+    bool resolving(AuthState s) => s is AuthInitial || s is AuthLoading;
+    if (resolving(authBloc.state)) {
+      await authBloc.stream.firstWhere((s) => !resolving(s));
+    }
+    if (mounted) _router.go(route);
+  }
+
+  @override
+  void dispose() {
+    for (final s in _subscriptions) {
+      s.cancel();
+    }
+    super.dispose();
   }
 
   @override

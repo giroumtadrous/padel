@@ -1,0 +1,176 @@
+'use strict';
+
+/**
+ * Push notifications for Malaaby.
+ *
+ * Everything the app shows in the bell is a document in `notifications`.
+ * `sendPushForNotification` turns each new document into a real push to
+ * every device the user is signed in on, so the in-app list and the push
+ * always match. The other functions only *create* notification documents:
+ *
+ *   • bookingReminders          — every 15 min, reminds players ~1 h before
+ *                                 their game.
+ *   • notifyVenueOnNewBooking   — tells venue owners / court admins about a
+ *                                 new booking (and when a deposit needs review).
+ *   • notifyVenueOnCancellation — tells them when a player cancels.
+ *
+ * Payment approved / rejected notifications are already written by the app
+ * (BookingService.verifyPayment) and are pushed by the same trigger.
+ */
+
+const { setGlobalOptions } = require('firebase-functions/v2');
+const { onDocumentCreated, onDocumentUpdated } = require('firebase-functions/v2/firestore');
+const { onSchedule } = require('firebase-functions/v2/scheduler');
+const logger = require('firebase-functions/logger');
+const { initializeApp } = require('firebase-admin/app');
+const { getFirestore, FieldValue, Timestamp } = require('firebase-admin/firestore');
+
+const { sendToUser } = require('./lib/push');
+const {
+  TIME_ZONE,
+  REMINDER_WINDOW_MINUTES,
+  needsReminder,
+  reminderMessage,
+  newBookingMessage,
+  cancelledBookingMessage,
+  wasCancelledByPlayer,
+  toBooking,
+} = require('./lib/messages');
+
+initializeApp();
+const db = getFirestore();
+
+// Must be compatible with your Firestore database location
+// (Firebase Console → Firestore → the location shown at the top).
+// nam5 / us-* → 'us-central1'; eur3 / europe-* → 'europe-west1'.
+setGlobalOptions({ region: 'us-central1', maxInstances: 10 });
+
+// ── Every notification document → push ────────────────────────────────────
+
+exports.sendPushForNotification = onDocumentCreated('notifications/{notificationId}', async (event) => {
+  const snap = event.data;
+  if (!snap) return;
+  const n = snap.data();
+  if (!n.userId || n.pushSentAt) return;
+
+  const result = await sendToUser(db, n.userId, {
+    title: n.title || 'Malaaby',
+    body: n.message || '',
+    data: {
+      notificationId: snap.id,
+      bookingId: n.bookingId,
+      type: n.type || 'general',
+      route: n.route || '/bookings',
+    },
+  });
+
+  await snap.ref.update({
+    pushSentAt: FieldValue.serverTimestamp(),
+    pushDelivered: result.successCount,
+  });
+});
+
+// ── Game reminders ─────────────────────────────────────────────────────────
+
+exports.bookingReminders = onSchedule(
+  { schedule: 'every 15 minutes', timeZone: TIME_ZONE },
+  async () => {
+    const now = new Date();
+    const until = new Date(now.getTime() + REMINDER_WINDOW_MINUTES * 60000);
+
+    // Single-field range query — no composite index needed.
+    const snap = await db.collection('bookings')
+      .where('startTime', '>', Timestamp.fromDate(now))
+      .where('startTime', '<=', Timestamp.fromDate(until))
+      .get();
+
+    let sent = 0;
+    for (const doc of snap.docs) {
+      if (!needsReminder(toBooking(doc.data()), now)) continue;
+
+      // Transaction so overlapping runs can never remind twice.
+      const created = await db.runTransaction(async (tx) => {
+        const fresh = await tx.get(doc.ref);
+        const booking = toBooking(fresh.data());
+        if (!needsReminder(booking, now)) return false;
+
+        const msg = reminderMessage(booking, now);
+        tx.set(db.collection('notifications').doc(), {
+          userId: booking.userId,
+          title: msg.title,
+          message: msg.message,
+          type: msg.type,
+          route: msg.route,
+          bookingId: doc.id,
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+        tx.update(doc.ref, { reminderSent: true });
+        return true;
+      });
+      if (created) sent++;
+    }
+    logger.info('Reminder run finished', { checked: snap.size, sent });
+  },
+);
+
+// ── Venue owner / court admin alerts ───────────────────────────────────────
+
+/** Everyone who manages the booking's venue or court, minus the player. */
+async function venueManagersFor(booking) {
+  const ids = new Set();
+
+  const venueSnap = await db.collection('venues').doc(booking.venueId).get();
+  if (venueSnap.exists) {
+    const v = venueSnap.data();
+    (v.venueOwnerIds || []).forEach((id) => ids.add(id));
+    if (v.venueOwnerId) ids.add(v.venueOwnerId);
+  }
+
+  const courtAdmins = await db.collection('users')
+    .where('managedCourtIds', 'array-contains', `${booking.venueId}::${booking.courtId}`)
+    .get();
+  courtAdmins.forEach((d) => ids.add(d.id));
+
+  ids.delete(booking.userId);
+  return [...ids].filter(Boolean);
+}
+
+async function notifyManagers(booking, bookingId, msg) {
+  const managers = await venueManagersFor(booking);
+  if (managers.length === 0) return 0;
+  const batch = db.batch();
+  for (const userId of managers) {
+    batch.set(db.collection('notifications').doc(), {
+      userId,
+      title: msg.title,
+      message: msg.message,
+      type: msg.type,
+      route: msg.route,
+      bookingId,
+      read: false,
+      createdAt: FieldValue.serverTimestamp(),
+    });
+  }
+  await batch.commit();
+  return managers.length;
+}
+
+exports.notifyVenueOnNewBooking = onDocumentCreated('bookings/{bookingId}', async (event) => {
+  const snap = event.data;
+  if (!snap) return;
+  const booking = toBooking(snap.data());
+  if (!booking.venueId || booking.status === 'cancelled') return;
+  const count = await notifyManagers(booking, snap.id, newBookingMessage(booking));
+  logger.info('New booking alert', { bookingId: snap.id, managers: count });
+});
+
+exports.notifyVenueOnCancellation = onDocumentUpdated('bookings/{bookingId}', async (event) => {
+  const before = event.data?.before?.data();
+  const after = event.data?.after?.data();
+  if (!before || !after || !wasCancelledByPlayer(before, after)) return;
+  const booking = toBooking(after);
+  if (!booking.venueId) return;
+  const count = await notifyManagers(booking, event.params.bookingId, cancelledBookingMessage(booking));
+  logger.info('Cancellation alert', { bookingId: event.params.bookingId, managers: count });
+});
