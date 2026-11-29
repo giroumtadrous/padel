@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { test, before, after, beforeEach } from 'node:test';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, writeBatch, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, getDoc, getDocs, query, where, writeBatch, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -78,3 +78,41 @@ test('owner cannot send a notification for a booking that does not exist', () =>
   assertFails(setDoc(doc(dbAs('owner'), 'notifications/x'), note({ bookingId: 'nope' }))));
 test('player cannot create notifications', () =>
   assertFails(setDoc(doc(dbAs('player'), 'notifications/x'), note())));
+
+// ── Payouts ────────────────────────────────────────────────────────────────
+const payout = (over = {}) => ({ venueId: 'v1', venueName: 'Smash', amount: 500, method: 'InstaPay', note: '', createdBy: 'boss', createdAt: serverTimestamp(), ...over });
+async function seedPayout() {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'payouts/p1'), payout()));
+}
+
+test('admin can record a payout', () => assertSucceeds(setDoc(doc(dbAs('boss'), 'payouts/x'), payout())));
+test('admin cannot record a zero or negative payout', () =>
+  assertFails(setDoc(doc(dbAs('boss'), 'payouts/x'), payout({ amount: 0 }))));
+test('admin must sign the payout as themselves', () =>
+  assertFails(setDoc(doc(dbAs('boss'), 'payouts/x'), payout({ createdBy: 'someoneElse' }))));
+test('venue owner cannot record payouts to themselves', () =>
+  assertFails(setDoc(doc(dbAs('owner'), 'payouts/x'), payout({ createdBy: 'owner' }))));
+test('venue owner can read their own venue payouts', async () => {
+  await seedPayout();
+  await assertSucceeds(getDocs(query(collection(dbAs('owner'), 'payouts'), where('venueId', '==', 'v1'))));
+});
+test('venue owner cannot read another venue\'s payouts', async () => {
+  await seedPayout();
+  await assertFails(getDocs(query(collection(dbAs('otherOwner'), 'payouts'), where('venueId', '==', 'v1'))));
+});
+test('players cannot read payouts', async () => {
+  await seedPayout();
+  await assertFails(getDoc(doc(dbAs('player'), 'payouts/p1')));
+});
+test('payouts cannot be edited, even by admins', async () => {
+  await seedPayout();
+  await assertFails(updateDoc(doc(dbAs('boss'), 'payouts/p1'), { amount: 5000 }));
+});
+test('admin can notify a venue owner about a payout', () =>
+  assertSucceeds(setDoc(doc(dbAs('boss'), 'notifications/n1'), note({ userId: 'owner', type: 'payout', bookingId: null }))));
+test('venue owner can read their venue bookings (earnings dashboard)', () =>
+  assertSucceeds(getDocs(query(collection(dbAs('owner'), 'bookings'), where('venueId', '==', 'v1')))));
+test('venue owner cannot read another venue\'s bookings', () =>
+  assertFails(getDocs(query(collection(dbAs('owner'), 'bookings'), where('venueId', '==', 'v2')))));
+test('admin can read all bookings (finance dashboard)', () =>
+  assertSucceeds(getDocs(collection(dbAs('boss'), 'bookings'))));

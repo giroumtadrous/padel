@@ -147,6 +147,20 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Payouts (money Malaaby sent to a venue owner) ───────────────────────
+    // Recorded only by Malaaby admins; a venue's owners can read their own.
+    // Immutable once written — mistakes are corrected by an admin deleting it.
+    match /payouts/{payoutId} {
+      allow read:   if isAdmin() || isVenueOwnerFor(resource.data.venueId);
+      allow create: if isAdmin() &&
+                       request.resource.data.venueId is string &&
+                       request.resource.data.amount is number &&
+                       request.resource.data.amount > 0 &&
+                       request.resource.data.createdBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isAdmin();
+    }
+
     // ── Tournaments (admin-created, players join via participantIds) ────────
     match /tournaments/{tournamentId} {
       allow read: if request.auth != null;

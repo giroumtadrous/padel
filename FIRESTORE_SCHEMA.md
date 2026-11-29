@@ -125,14 +125,24 @@ bookings/{bookingId}
 ├── startTime      : Timestamp
 ├── endTime        : Timestamp
 ├── durationMinutes: Number
-├── totalPrice     : Number
+├── totalPrice     : Number         — court price for the time booked
+├── depositAmount  : Number         — paid in the app = venueShare + appFee
+├── venueShare     : Number         — half the court price; Malaaby owes it to the venue
+├── appFee         : Number         — Malaaby's fee: 15 EGP per 30-min slot (kept by Malaaby)
+├── cashDueAmount  : Number         — other half, paid in cash at the venue
 ├── status         : 'upcoming' | 'completed' | 'cancelled'
 ├── isOpenMatch    : Boolean
 ├── openMatchId    : String?
-├── paymentStatus  : 'pending' | 'paid' | 'refunded'
+├── paymentMethod  : 'card' | 'wallet' | 'vodafone_cash' | 'fawry' | 'instapay'
+├── paymentStatus  : 'pending_verification' | 'paid' | 'rejected'
+├── paymentProofUrl: String?        — manual-transfer screenshot
+├── reminderSent   : Boolean?       — set by the bookingReminders Cloud Function
 ├── createdAt      : Timestamp
 └── cancelledAt    : Timestamp?
 ```
+
+Older bookings have no `venueShare` / `appFee`; the app derives them as
+`venueShare = totalPrice − cashDueAmount` and `appFee = depositAmount − venueShare`.
 
 **Indexes required:**
 - `userId + status + startTime` (booking history, sorted)
@@ -174,6 +184,26 @@ open_matches/{matchId}
 
 ---
 
+### `payouts/{payoutId}`
+Money Malaaby sent to a venue owner. Written only by app admins (Finance tab);
+a venue's owners can read their own. Immutable.
+
+```
+payouts/{payoutId}
+├── venueId        : String
+├── venueName      : String         — denormalised
+├── amount         : Number         — EGP, > 0
+├── method         : 'Vodafone Cash' | 'InstaPay' | 'Bank transfer' | 'Cash'
+├── note           : String         — e.g. transfer reference
+├── createdBy      : String         — admin uid
+└── createdAt      : Timestamp
+```
+
+**What a venue is owed** = Σ `venueShare` of its bookings that are `paid`, not
+`cancelled`, and already played − Σ its `payouts.amount`.
+
+---
+
 ## Security Rules Summary
 
 ```
@@ -183,4 +213,7 @@ open_matches/{matchId}
 /slots/{...}        — read: authenticated; write: via Cloud Function / Transaction only
 /bookings/{id}      — read: booking.userId == auth.uid || admin; write: booking.userId == auth.uid
 /open_matches/{id}  — read: authenticated; write: organizer || admin
+/payouts/{id}       — read: admin || owner of payout.venueId; create/delete: admin; update: never
 ```
+
+The authoritative rules are in `firestore.rules`; `firestore-tests/` checks them.

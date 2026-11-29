@@ -9,6 +9,7 @@ import 'package:padel/features/admin/data/services/admin_service.dart';
 import 'package:padel/features/admin/presentation/screens/courts_hours_grid.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
+import 'package:padel/features/finance/presentation/screens/owner_earnings_view.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
 import 'package:padel/features/venues/data/models/venue_model.dart';
 
@@ -70,17 +71,35 @@ class _CourtAdminDashboardScreenState extends State<CourtAdminDashboardScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
       appBar: AppBar(
-        title: const Text('My Venues'),
+        title: const Text('My Venue'),
+        automaticallyImplyLeading: false,
         actions: [
           IconButton(
             onPressed: _pickDate,
+            tooltip: 'Pick date (Schedule tab)',
             icon: const Icon(Icons.calendar_today_rounded),
           ),
         ],
+        bottom: const TabBar(
+          indicatorColor: AppColors.primary,
+          indicatorWeight: 3,
+          labelColor: Colors.white,
+          unselectedLabelColor: AppColors.textBlueGrey,
+          labelStyle: TextStyle(fontWeight: FontWeight.w700),
+          tabs: [
+            Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Earnings'),
+            Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Schedule'),
+          ],
+        ),
       ),
-      body: _loading
+      body: TabBarView(
+        children: [
+          OwnerEarningsView(venueIds: widget.managedVenueIds),
+          _loading
           ? const AppLoadingSpinner()
           : _selected == null
           ? const AppErrorView(message: 'No assigned venue could be found')
@@ -95,6 +114,9 @@ class _CourtAdminDashboardScreenState extends State<CourtAdminDashboardScreen> {
                 '/admin/user/$userId?venueId=${_selected!.venueId}',
               ),
             ),
+        ],
+      ),
+      ),
     );
   }
 
@@ -140,7 +162,7 @@ class _DashboardBody extends StatelessWidget {
     final court = managed.court;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -163,6 +185,13 @@ class _DashboardBody extends StatelessWidget {
             ),
             const SizedBox(height: 12),
           ],
+          OutlinedButton.icon(
+            onPressed: () => context.push('/admin/payments?venueId=${managed.venueId}'),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(46)),
+            icon: const Icon(Icons.fact_check_rounded, size: 20),
+            label: const Text('Review deposit payments'),
+          ),
+          const SizedBox(height: 16),
           Text(court.name, style: Theme.of(context).textTheme.displayMedium),
           Text(
             managed.venue.name,

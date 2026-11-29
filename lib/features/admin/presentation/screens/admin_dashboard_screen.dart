@@ -15,6 +15,7 @@ import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
+import 'package:padel/features/finance/presentation/screens/admin_finance_view.dart';
 import 'package:padel/features/venues/data/models/venue_model.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
@@ -141,18 +142,35 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       );
     }
 
-    return Scaffold(
+    return DefaultTabController(
+      length: 2,
+      child: Scaffold(
       appBar: AppBar(
         title: const Text('Admin Dashboard'),
         automaticallyImplyLeading: false,
         actions: [
           IconButton(
             onPressed: () => _pickDate(),
+            tooltip: 'Pick date (Venues tab)',
             icon: const Icon(Icons.calendar_today_rounded),
           ),
         ],
+        bottom: const TabBar(
+          indicatorColor: AppColors.primary,
+          indicatorWeight: 3,
+          labelColor: Colors.white,
+          unselectedLabelColor: AppColors.textBlueGrey,
+          labelStyle: TextStyle(fontWeight: FontWeight.w700),
+          tabs: [
+            Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Finance'),
+            Tab(icon: Icon(Icons.store_rounded), text: 'Venues'),
+          ],
+        ),
       ),
-      body: BlocConsumer<AdminBloc, AdminState>(
+      body: TabBarView(
+        children: [
+          const AdminFinanceView(),
+          BlocConsumer<AdminBloc, AdminState>(
         listener: (context, state) {
           if (state is AdminActionSuccess) {
             ScaffoldMessenger.of(
@@ -208,6 +226,9 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           }
           return const AppLoadingSpinner();
         },
+      ),
+        ],
+      ),
       ),
     );
   }
