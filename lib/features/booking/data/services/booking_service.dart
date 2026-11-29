@@ -489,28 +489,15 @@ class BookingService {
     });
   }
 
-  /// Every deposit waiting for review that [user] may act on, soonest game
-  /// first. App admins see all venues; venue owners their venues; court
-  /// admins only their courts (each query matches what Firestore rules allow).
+  /// Every deposit waiting for review, soonest game first. Only Malaaby
+  /// admins review payments; everyone else gets an empty list.
   Stream<List<BookingModel>> pendingPaymentsFor(UserModel user) {
-    final col = _db
-        .collection(AppConstants.bookingsCollection)
-        .where('paymentStatus', isEqualTo: AppConstants.paymentPending);
-
-    final queries = <Query<Map<String, dynamic>>>[];
-    if (user.isAdmin) {
-      queries.add(col);
-    } else {
-      for (final venueId in user.managedVenueIds) {
-        queries.add(col.where('venueId', isEqualTo: venueId));
-      }
-      for (final scoped in user.managedCourtIds) {
-        final parts = scoped.split('::');
-        if (parts.length != 2 || user.managedVenueIds.contains(parts[0])) continue;
-        queries.add(col.where('venueId', isEqualTo: parts[0]).where('courtId', isEqualTo: parts[1]));
-      }
-    }
-    if (queries.isEmpty) return Stream.value(const []);
+    if (!user.isAdmin) return Stream.value(const []);
+    final queries = <Query<Map<String, dynamic>>>[
+      _db
+          .collection(AppConstants.bookingsCollection)
+          .where('paymentStatus', isEqualTo: AppConstants.paymentPending),
+    ];
 
     // Merge the live results of every query into one de-duplicated list.
     late final StreamController<List<BookingModel>> controller;

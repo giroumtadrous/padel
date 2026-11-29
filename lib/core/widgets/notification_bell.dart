@@ -165,8 +165,10 @@ class NotificationBell extends StatelessWidget {
         return (Icons.cancel_rounded, AppColors.error);
       case 'booking_reminder':
         return (Icons.alarm_rounded, AppColors.secondary);
-      case 'new_booking':
+      case 'payment_review':
         return (Icons.fact_check_rounded, AppColors.primary);
+      case 'new_booking':
+        return (Icons.event_available_rounded, AppColors.secondary);
       case 'payout':
         return (Icons.payments_rounded, AppColors.success);
       default:

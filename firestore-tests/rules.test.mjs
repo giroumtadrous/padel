@@ -55,10 +55,12 @@ function reject(db) {
   return batch.commit();
 }
 
-test('venue owner can approve a pending deposit (+ notify the player)', () => assertSucceeds(approve(dbAs('owner'))));
-test('venue owner can reject a pending deposit (+ notify, free the slot)', () => assertSucceeds(reject(dbAs('owner'))));
-test('court admin can approve for their court', () => assertSucceeds(approve(dbAs('courtAdmin'))));
-test('full admin can still approve', () => assertSucceeds(approve(dbAs('boss'))));
+// Payment review is done by Malaaby admins only — not venue owners.
+test('admin can approve a pending deposit (+ notify the player)', () => assertSucceeds(approve(dbAs('boss'))));
+test('admin can reject a pending deposit (+ notify, free the slot)', () => assertSucceeds(reject(dbAs('boss'))));
+test('venue owner cannot approve payments', () => assertFails(approve(dbAs('owner'))));
+test('venue owner cannot reject payments', () => assertFails(reject(dbAs('owner'))));
+test('court admin cannot approve payments', () => assertFails(approve(dbAs('courtAdmin'))));
 test('player can still cancel their own booking', () =>
   assertSucceeds(updateDoc(doc(dbAs('player'), 'bookings/b1'), { status: 'cancelled' })));
 
@@ -122,9 +124,9 @@ const pendingQ = (db, ...extra) =>
   getDocs(query(collection(db, 'bookings'), where('paymentStatus', '==', 'pending_verification'), ...extra));
 
 test('admin can list every pending deposit', () => assertSucceeds(pendingQ(dbAs('boss'))));
-test('venue owner can list pending deposits for their venue', () =>
+test('venue owner can still see (read-only) pending bookings at their venue', () =>
   assertSucceeds(pendingQ(dbAs('owner'), where('venueId', '==', 'v1'))));
-test('court admin can list pending deposits for their court', () =>
+test('court admin can still see (read-only) pending bookings on their court', () =>
   assertSucceeds(pendingQ(dbAs('courtAdmin'), where('venueId', '==', 'v1'), where('courtId', '==', 'c1'))));
 test('venue owner cannot list every pending deposit', () => assertFails(pendingQ(dbAs('owner'))));
 test('player cannot list pending deposits', () => assertFails(pendingQ(dbAs('player'), where('venueId', '==', 'v1'))));

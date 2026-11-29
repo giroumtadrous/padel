@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/errors/friendly_error.dart';
 import 'package:padel/core/widgets/app_error_view.dart';
@@ -124,9 +123,7 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
     }
 
     final now = DateTime.now();
-    final names = _venueFilter == null
-        ? _venueNames
-        : {_venueFilter!: _venueNames[_venueFilter!] ?? ''};
+    final names = _venueFilter == null ? _venueNames : {_venueFilter!: _venueNames[_venueFilter!] ?? ''};
     final ledgers = VenueLedger.build(
       venueNames: names,
       bookings: _bookings,
@@ -134,15 +131,18 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
       period: _period,
       now: now,
     );
-
-    final balance = ledgers.fold(0.0, (s, l) => s + l.balance);
-    final upcoming = ledgers.fold(0.0, (s, l) => s + l.upcoming);
-    final payouts = [for (final l in ledgers) ...l.payouts]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final games = [for (final l in ledgers) ...l.periodBookings]..sort((a, b) => b.startTime.compareTo(a.startTime));
-    final pending = ledgers.fold(0, (s, l) => s + l.pendingReviews);
     double sum(double Function(VenueLedger) f) => ledgers.fold(0.0, (s, l) => s + f(l));
 
+    final balance = sum((l) => l.balance);
+    final upcoming = sum((l) => l.upcoming);
+    final games = sum((l) => l.games.toDouble()).round();
+    final hours = sum((l) => l.hours);
+    final pending = ledgers.fold(0, (s, l) => s + l.pendingReviews);
+    final payouts = [for (final l in ledgers) ...l.payouts]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final gameList = [for (final l in ledgers) ...l.periodBookings]..sort((a, b) => b.startTime.compareTo(a.startTime));
     final last = payouts.isEmpty ? null : payouts.first;
+    final admin = widget.showAdminActions;
+
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: _load,
@@ -161,99 +161,100 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
             ),
             const SizedBox(height: 14),
           ],
+
+          // 1. The one number that matters.
           BalanceHeroCard(
-            label: widget.showAdminActions ? 'Malaaby owes this venue' : 'Malaaby owes you',
+            label: admin ? 'Malaaby owes this venue' : 'Malaaby owes you',
             amount: balance,
             details: [
-              if (upcoming > 0) '+ ${egp(upcoming)} more after upcoming games are played',
-              if (last != null)
-                'Last payout ${egp(last.amount)} on ${DateFormat('d MMM').format(last.createdAt)}'
-              else
-                'No payouts yet',
+              last != null
+                  ? 'Last payment: ${egp(last.amount)} on ${DateFormat('d MMM').format(last.createdAt)}'
+                  : 'No payments yet',
+              if (upcoming > 0) '${egp(upcoming)} more after upcoming games are played',
             ],
-            action: widget.showAdminActions && ledgers.length == 1
+            action: admin && ledgers.length == 1
                 ? ElevatedButton.icon(
                     onPressed: () => _recordPayout(ledgers.single),
                     icon: const Icon(Icons.payments_rounded, size: 18),
-                    label: const Text('Record payout'),
+                    label: const Text('Record a payment to this venue'),
                   )
                 : null,
           ),
           if (pending > 0) ...[
-            const SizedBox(height: 12),
-            _PendingReviewCard(
-              count: pending,
-              onReview: () => context.go('/payments'),
+            const SizedBox(height: 10),
+            InfoNote(
+              '$pending new booking${pending == 1 ? ' is' : 's are'} waiting for Malaaby to confirm '
+              'the player\'s payment. ${pending == 1 ? 'It counts' : 'They count'} once confirmed.',
             ),
           ],
-          const SizedBox(height: 18),
+
+          // 2. A few plain numbers for the chosen period.
+          FinanceSectionTitle(_period.label),
           PeriodChips(selected: _period, onChanged: (p) => setState(() => _period = p)),
           const SizedBox(height: 12),
-          StatGrid([
-            StatTileData('Games', '${sum((l) => l.games.toDouble()).round()}', Icons.sports_tennis_rounded, AppColors.secondary,
-                hint: '${NumberFormat('0.#').format(sum((l) => l.hours))} hours booked'),
-            StatTileData('Court revenue', egp(sum((l) => l.courtRevenue)), Icons.trending_up_rounded, AppColors.navy),
-            StatTileData('Paid online', egp(sum((l) => l.onlineForVenue)), Icons.phone_iphone_rounded, AppColors.primary,
-                hint: 'Malaaby sends this to you'),
-            StatTileData('Cash at venue', egp(sum((l) => l.cashAtVenue)), Icons.payments_outlined, AppColors.success,
-                hint: 'You collect this yourself'),
-            if (widget.showAdminActions)
-              StatTileData('Malaaby fees', egp(sum((l) => l.appFees)), Icons.account_balance_rounded, AppColors.gold),
-            StatTileData('Paid out', egp(sum((l) => l.payoutsInPeriod)), Icons.call_received_rounded, AppColors.success),
+          _SimpleSummary(rows: [
+            ('Games played', '$games${hours > 0 ? ' · ${NumberFormat('0.#').format(hours)} h' : ''}', Icons.sports_tennis_rounded),
+            ('Paid in the app — Malaaby sends you', egp(sum((l) => l.onlineForVenue)), Icons.phone_iphone_rounded),
+            ('Paid to you in cash', egp(sum((l) => l.cashAtVenue)), Icons.payments_outlined),
+            if (admin) ('Malaaby booking fees', egp(sum((l) => l.appFees)), Icons.account_balance_rounded),
           ]),
-          const SizedBox(height: 12),
-          const InfoNote(
-            'Players pay half the court price in the app — Malaaby sends that half to you. '
-            'They pay the other half to you in cash at the venue. Only paid, non-cancelled '
-            'games count, and each one becomes due once it has been played.',
+          const SizedBox(height: 8),
+          const Text(
+            'For every game, the player pays half in the app (Malaaby sends it to you) '
+            'and half to you in cash.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
-          FinanceSectionTitle('Payouts', trailing: Text('${payouts.length}', style: const TextStyle(color: AppColors.textSecondary))),
+
+          // 3. History.
+          FinanceSectionTitle(admin ? 'Payments sent' : 'Payments from Malaaby'),
           if (payouts.isEmpty)
-            const Text('No payouts yet.', style: TextStyle(color: AppColors.textSecondary))
+            const Text('None yet.', style: TextStyle(color: AppColors.textSecondary))
           else
             for (final p in payouts) PayoutTile(p, showVenue: _venueNames.length > 1),
-          FinanceSectionTitle('Games · ${_period.label.toLowerCase()}',
-              trailing: Text('${games.length}', style: const TextStyle(color: AppColors.textSecondary))),
-          if (games.isEmpty)
+          FinanceSectionTitle('Games · ${_period.label.toLowerCase()}'),
+          if (gameList.isEmpty)
             const Text('No paid games in this period.', style: TextStyle(color: AppColors.textSecondary))
           else
-            for (final b in games) GameEarningTile(b, now: now, showFee: widget.showAdminActions),
+            for (final b in gameList) GameEarningTile(b, now: now, showFee: admin),
         ],
       ),
     );
   }
 }
 
-class _PendingReviewCard extends StatelessWidget {
-  final int count;
-  final VoidCallback onReview;
-  const _PendingReviewCard({required this.count, required this.onReview});
+/// A short list of label → value rows in one card (easier to read than tiles).
+class _SimpleSummary extends StatelessWidget {
+  final List<(String, String, IconData)> rows;
+  const _SimpleSummary({required this.rows});
 
   @override
   Widget build(BuildContext context) {
-    return Material(
-      color: AppColors.warning.withValues(alpha: 0.15),
-      borderRadius: BorderRadius.circular(14),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(14),
-        onTap: onReview,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(14, 10, 8, 10),
-          child: Row(
-            children: [
-              const Icon(Icons.fact_check_rounded, color: AppColors.textPrimary),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
-                  '$count deposit${count == 1 ? '' : 's'} waiting for review. '
-                  'They count once approved.',
-                  style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: AppColors.textPrimary),
-                ),
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      child: Column(
+        children: [
+          for (var i = 0; i < rows.length; i++) ...[
+            if (i > 0) const Divider(height: 1),
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(
+                children: [
+                  Icon(rows[i].$3, size: 20, color: AppColors.navy),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(rows[i].$1, style: const TextStyle(fontSize: 14, color: AppColors.textPrimary)),
+                  ),
+                  Text(rows[i].$2, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                ],
               ),
-              TextButton(onPressed: onReview, child: const Text('Review')),
-            ],
-          ),
-        ),
+            ),
+          ],
+        ],
       ),
     );
   }

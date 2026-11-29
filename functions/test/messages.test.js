@@ -47,14 +47,21 @@ test('reminderMessage: short notice says minutes', () => {
   assert.match(msg.message, /in 20 min/);
 });
 
-test('newBookingMessage flags deposits that need review', () => {
+test('owners get a plain "New booking" — they do not review payments', () => {
   const pending = m.newBookingMessage(booking({ paymentStatus: 'pending_verification' }));
-  assert.match(pending.title, /payment to review/);
-  assert.equal(pending.route, '/payments');
-  assert.match(pending.message, /Smash Padel Club · Court 1/);
+  assert.equal(pending.title, 'New booking');
+  assert.equal(pending.route, '/admin');
+  assert.match(pending.message, /Malaaby is confirming/);
+  assert.doesNotMatch(pending.message, /approve/);
   const paid = m.newBookingMessage(booking());
-  assert.equal(paid.title, 'New booking');
-  assert.equal(paid.route, '/admin');
+  assert.doesNotMatch(paid.message, /confirming/);
+});
+
+test('admins get "Payment to review" that opens the Payments tab', () => {
+  const msg = m.paymentReviewMessage(booking({ paymentStatus: 'pending_verification' }));
+  assert.equal(msg.title, 'Payment to review');
+  assert.equal(msg.route, '/payments');
+  assert.match(msg.message, /Smash Padel Club · Court 1/);
 });
 
 test('wasCancelledByPlayer ignores admin payment rejections', () => {

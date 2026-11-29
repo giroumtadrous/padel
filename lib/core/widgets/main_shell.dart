@@ -88,10 +88,9 @@ const _appAdminItems = [
   _NavSpec(Icons.person_outline_rounded, Icons.person_rounded, 'Profile', _kProfileBranch),
 ];
 
-/// Venue owners and court admins.
+/// Venue owners and court admins (payments are reviewed by Malaaby only).
 const _venueManagerItems = [
   _NavSpec(Icons.dashboard_outlined, Icons.dashboard_rounded, 'Dashboard', _kAdminBranch),
-  _NavSpec(Icons.fact_check_outlined, Icons.fact_check_rounded, 'Payments', _kPaymentsBranch, pendingBadge: true),
   _NavSpec(Icons.person_outline_rounded, Icons.person_rounded, 'Profile', _kProfileBranch),
 ];
 
@@ -128,7 +127,7 @@ class _GlassBottomNavState extends State<_GlassBottomNav> {
   /// One live subscription per signed-in manager (not re-created on rebuild).
   Stream<List<BookingModel>>? _pendingStream() {
     final user = widget.user;
-    if (user == null || !user.hasAdminAccess) {
+    if (user == null || !user.isAdmin) {
       _pending = null;
       _pendingUid = null;
       return null;

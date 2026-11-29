@@ -32,6 +32,7 @@ const {
   needsReminder,
   reminderMessage,
   newBookingMessage,
+  paymentReviewMessage,
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,
@@ -166,17 +167,10 @@ async function venueManagersFor(booking) {
   return [...ids].filter(Boolean);
 }
 
-async function notifyManagers(booking, bookingId, msg, { includeAppAdmins = false } = {}) {
-  const managers = await venueManagersFor(booking);
-  if (includeAppAdmins) {
-    const admins = await db.collection('users').where('role', '==', 'admin').get();
-    admins.forEach((d) => {
-      if (d.id !== booking.userId && !managers.includes(d.id)) managers.push(d.id);
-    });
-  }
-  if (managers.length === 0) return 0;
+async function writeNotifications(userIds, bookingId, msg) {
+  if (userIds.length === 0) return 0;
   const batch = db.batch();
-  for (const userId of managers) {
+  for (const userId of userIds) {
     batch.set(db.collection('notifications').doc(), {
       userId,
       title: msg.title,
@@ -189,7 +183,17 @@ async function notifyManagers(booking, bookingId, msg, { includeAppAdmins = fals
     });
   }
   await batch.commit();
-  return managers.length;
+  return userIds.length;
+}
+
+async function notifyManagers(booking, bookingId, msg) {
+  return writeNotifications(await venueManagersFor(booking), bookingId, msg);
+}
+
+/** Malaaby admins (role == 'admin') — they review payments. */
+async function appAdmins(exceptUserId) {
+  const snap = await db.collection('users').where('role', '==', 'admin').get();
+  return snap.docs.map((d) => d.id).filter((id) => id !== exceptUserId);
 }
 
 exports.notifyVenueOnNewBooking = onDocumentCreated('bookings/{bookingId}', async (event) => {
@@ -197,11 +201,13 @@ exports.notifyVenueOnNewBooking = onDocumentCreated('bookings/{bookingId}', asyn
   if (!snap) return;
   const booking = toBooking(snap.data());
   if (!booking.venueId || booking.status === 'cancelled') return;
-  const msg = newBookingMessage(booking);
-  // Malaaby admins review deposits too, so they hear about those as well.
-  const alsoAdmins = booking.paymentStatus === 'pending_verification';
-  const count = await notifyManagers(booking, snap.id, msg, { includeAppAdmins: alsoAdmins });
-  logger.info('New booking alert', { bookingId: snap.id, recipients: count });
+
+  const owners = await notifyManagers(booking, snap.id, newBookingMessage(booking));
+  let admins = 0;
+  if (booking.paymentStatus === 'pending_verification') {
+    admins = await writeNotifications(await appAdmins(booking.userId), snap.id, paymentReviewMessage(booking));
+  }
+  logger.info('New booking alert', { bookingId: snap.id, owners, admins });
 });
 
 exports.notifyVenueOnCancellation = onDocumentUpdated('bookings/{bookingId}', async (event) => {

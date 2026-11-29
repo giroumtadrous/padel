@@ -112,169 +112,221 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
       now: now,
     );
     final totals = FinanceTotals.of(ledgers);
-    final owing = ledgers.where((l) => l.balance > 0.5).length;
+    final toPay = ledgers.where((l) => l.balance > 0.5).toList();
     final recentPayouts = [..._payouts]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     return RefreshIndicator(
       color: AppColors.primary,
       onRefresh: _load,
       child: ListView(
-        padding: EdgeInsets.fromLTRB(16, 16, 16, 24 + MediaQuery.paddingOf(context).bottom),
+        padding: EdgeInsets.fromLTRB(16, 8, 16, 24 + MediaQuery.paddingOf(context).bottom),
         children: [
-          BalanceHeroCard(
-            label: 'You owe venues',
-            amount: totals.owedToVenues,
-            details: [
-              owing == 0
-                  ? 'All venues are paid up 🎉'
-                  : '$owing venue${owing == 1 ? '' : 's'} waiting for a payout',
-              if (totals.upcoming > 0) '+ ${egp(totals.upcoming)} more after upcoming games are played',
-            ],
-          ),
-          if (totals.pendingReviews > 0) ...[
-            const SizedBox(height: 12),
-            Material(
-              color: AppColors.warning.withValues(alpha: 0.15),
-              borderRadius: BorderRadius.circular(14),
-              child: ListTile(
-                shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
-                leading: const Icon(Icons.fact_check_rounded, color: AppColors.textPrimary),
-                title: Text(
-                  '${totals.pendingReviews} deposit${totals.pendingReviews == 1 ? '' : 's'} waiting for review',
-                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
-                ),
-                trailing: const Text('Review',
-                    style: TextStyle(color: AppColors.primary, fontWeight: FontWeight.w700)),
-                onTap: () => context.go('/payments'),
-              ),
+          // 1. To do — only what needs action.
+          const FinanceSectionTitle('To do'),
+          if (totals.pendingReviews > 0)
+            _TodoCard(
+              icon: Icons.fact_check_rounded,
+              color: AppColors.primary,
+              title: 'Review ${totals.pendingReviews} payment${totals.pendingReviews == 1 ? '' : 's'}',
+              subtitle: 'Players are waiting for their booking to be confirmed',
+              onTap: () => context.go('/payments'),
             ),
-          ],
-          const SizedBox(height: 18),
+          if (toPay.isNotEmpty)
+            _TodoCard(
+              icon: Icons.payments_rounded,
+              color: AppColors.navy,
+              title: 'Pay ${toPay.length} venue${toPay.length == 1 ? '' : 's'} · ${egp(totals.owedToVenues)}',
+              subtitle: 'Send the money, then tap "Pay" below to record it',
+            ),
+          if (totals.pendingReviews == 0 && toPay.isEmpty)
+            const _TodoCard(
+              icon: Icons.check_circle_rounded,
+              color: AppColors.success,
+              title: 'All done',
+              subtitle: 'No payments to review and every venue is paid',
+            ),
+
+          // 2. How the app is doing, in two numbers.
+          FinanceSectionTitle(_period.label),
           PeriodChips(selected: _period, onChanged: (p) => setState(() => _period = p)),
           const SizedBox(height: 12),
-          StatGrid([
-            StatTileData('Malaaby earnings', egp(totals.appFees), Icons.account_balance_rounded, AppColors.gold,
-                hint: 'Booking fees you keep'),
-            StatTileData('Collected in app', egp(totals.collectedOnline), Icons.phone_iphone_rounded, AppColors.primary,
-                hint: 'Half prices + fees'),
-            StatTileData('Owed to venues', egp(totals.onlineForVenues), Icons.store_rounded, AppColors.navy,
-                hint: 'From games in this period'),
-            StatTileData('Paid out', egp(totals.payoutsInPeriod), Icons.call_made_rounded, AppColors.success),
-            StatTileData('Games', '${totals.games}', Icons.sports_tennis_rounded, AppColors.secondary),
-            StatTileData('Deposits to review', '${totals.pendingReviews}', Icons.fact_check_rounded,
-                totals.pendingReviews > 0 ? AppColors.warning : AppColors.textHint),
-          ]),
-          FinanceSectionTitle('Venues', trailing: Text('${ledgers.length}', style: const TextStyle(color: AppColors.textSecondary))),
+          Row(
+            children: [
+              Expanded(child: _BigNumber(label: 'Malaaby earned', value: egp(totals.appFees), hint: 'booking fees')),
+              const SizedBox(width: 10),
+              Expanded(child: _BigNumber(label: 'Games played', value: '${totals.games}', hint: 'paid bookings')),
+            ],
+          ),
+
+          // 3. Each venue: what you owe and a Pay button.
+          const FinanceSectionTitle('Venues'),
           if (ledgers.isEmpty)
             const Text('No venues yet.', style: TextStyle(color: AppColors.textSecondary))
           else
             for (final l in ledgers)
-              _VenueBalanceCard(
+              _VenueRow(
                 ledger: l,
-                period: _period,
                 onPay: () => _recordPayout(l),
                 onOpen: () => context.push('/admin/finance/venue/${l.venueId}'),
               ),
-          FinanceSectionTitle('Recent payouts', trailing: Text('${recentPayouts.length}', style: const TextStyle(color: AppColors.textSecondary))),
+
+          // 4. History.
+          const FinanceSectionTitle('Payments you sent'),
           if (recentPayouts.isEmpty)
-            const Text('No payouts recorded yet.', style: TextStyle(color: AppColors.textSecondary))
+            const Text('None yet.', style: TextStyle(color: AppColors.textSecondary))
           else
-            for (final p in recentPayouts.take(20)) PayoutTile(p, showVenue: true),
+            for (final p in recentPayouts.take(10)) PayoutTile(p, showVenue: true),
         ],
       ),
     );
   }
 }
 
-class _VenueBalanceCard extends StatelessWidget {
-  final VenueLedger ledger;
-  final FinancePeriod period;
-  final VoidCallback onPay;
-  final VoidCallback onOpen;
+class _TodoCard extends StatelessWidget {
+  final IconData icon;
+  final Color color;
+  final String title;
+  final String subtitle;
+  final VoidCallback? onTap;
 
-  const _VenueBalanceCard({
-    required this.ledger,
-    required this.period,
-    required this.onPay,
-    required this.onOpen,
+  const _TodoCard({
+    required this.icon,
+    required this.color,
+    required this.title,
+    required this.subtitle,
+    this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
-    final owes = ledger.balance > 0.5;
-    final overpaid = ledger.balance < -0.5;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Material(
+        color: color.withValues(alpha: 0.08),
+        borderRadius: BorderRadius.circular(16),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(16),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(14),
+            child: Row(
+              children: [
+                CircleAvatar(
+                  radius: 22,
+                  backgroundColor: color,
+                  child: Icon(icon, color: Colors.white, size: 22),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                      const SizedBox(height: 2),
+                      Text(subtitle, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                    ],
+                  ),
+                ),
+                if (onTap != null) Icon(Icons.chevron_right_rounded, color: color),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _BigNumber extends StatelessWidget {
+  final String label;
+  final String value;
+  final String hint;
+  const _BigNumber({required this.label, required this.value, required this.hint});
+
+  @override
+  Widget build(BuildContext context) {
     return Container(
-      margin: const EdgeInsets.only(bottom: 10),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
         color: AppColors.card,
         borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: owes ? AppColors.primary.withValues(alpha: 0.35) : AppColors.border),
+        border: Border.all(color: AppColors.border),
       ),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: onOpen,
-        child: Padding(
-          padding: const EdgeInsets.all(14),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Expanded(
-                    child: Text(
-                      ledger.venueName,
-                      style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
-                    ),
-                  ),
-                  Text(
-                    egp(ledger.balance),
-                    style: TextStyle(
-                      fontSize: 18,
-                      fontWeight: FontWeight.w800,
-                      color: owes ? AppColors.primary : (overpaid ? AppColors.warning : AppColors.success),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 2),
-              Text(
-                owes ? 'To pay' : (overpaid ? 'Paid ahead (will be deducted)' : 'Paid up'),
-                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary),
-              ),
-              const SizedBox(height: 8),
-              Text(
-                '${period.label}: ${ledger.games} game${ledger.games == 1 ? '' : 's'} · fees ${egp(ledger.appFees)}\n'
-                'All time: earned ${egp(ledger.earned)} · paid ${egp(ledger.paidOut)}'
-                '${ledger.pendingReviews > 0 ? ' · ${ledger.pendingReviews} to review' : ''}',
-                style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, height: 1.4),
-              ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  Expanded(
-                    child: OutlinedButton(
-                      onPressed: onOpen,
-                      style: OutlinedButton.styleFrom(
-                        minimumSize: const Size(0, 40),
-                        padding: EdgeInsets.zero,
-                        foregroundColor: AppColors.navy,
-                        side: const BorderSide(color: AppColors.divider),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: AppColors.textSecondary)),
+          const SizedBox(height: 6),
+          FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: Alignment.centerLeft,
+            child: Text(value, style: const TextStyle(fontSize: 24, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+          ),
+          Text(hint, style: const TextStyle(fontSize: 11.5, color: AppColors.textHint)),
+        ],
+      ),
+    );
+  }
+}
+
+class _VenueRow extends StatelessWidget {
+  final VenueLedger ledger;
+  final VoidCallback onPay;
+  final VoidCallback onOpen;
+
+  const _VenueRow({required this.ledger, required this.onPay, required this.onOpen});
+
+  @override
+  Widget build(BuildContext context) {
+    final owes = ledger.balance > 0.5;
+    final ahead = ledger.balance < -0.5;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Material(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(14),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onOpen,
+          child: Container(
+            padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+            decoration: BoxDecoration(
+              borderRadius: BorderRadius.circular(14),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(ledger.venueName,
+                          style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                      const SizedBox(height: 2),
+                      Text(
+                        owes
+                            ? 'You owe ${egp(ledger.balance)}'
+                            : ahead
+                                ? 'Paid ${egp(-ledger.balance)} ahead'
+                                : 'Paid up ✓',
+                        style: TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w700,
+                          color: owes ? AppColors.primary : AppColors.success,
+                        ),
                       ),
-                      child: const Text('Details'),
-                    ),
+                    ],
                   ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: onPay,
-                      style: ElevatedButton.styleFrom(minimumSize: const Size(0, 40), padding: EdgeInsets.zero),
-                      icon: const Icon(Icons.payments_rounded, size: 18),
-                      label: const Text('Record payout'),
-                    ),
+                ),
+                if (owes)
+                  ElevatedButton(
+                    onPressed: onPay,
+                    style: ElevatedButton.styleFrom(minimumSize: const Size(72, 40), padding: const EdgeInsets.symmetric(horizontal: 16)),
+                    child: const Text('Pay'),
                   ),
-                ],
-              ),
-            ],
+                const Icon(Icons.chevron_right_rounded, color: AppColors.textHint),
+              ],
+            ),
           ),
         ),
       ),

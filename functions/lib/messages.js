@@ -63,17 +63,32 @@ function reminderMessage(booking, now) {
   };
 }
 
-function newBookingMessage(booking) {
-  const when = booking.startTime instanceof Date
+function whenText(booking) {
+  return booking.startTime instanceof Date
     ? `${formatDay(booking.startTime)} at ${formatTime(booking.startTime)}`
     : booking.date || '';
-  const needsReview = booking.paymentStatus === 'pending_verification';
+}
+
+/** For venue owners / court admins. They don't review payments — Malaaby does. */
+function newBookingMessage(booking) {
+  const pending = booking.paymentStatus === 'pending_verification';
   return {
     type: 'new_booking',
-    title: needsReview ? 'New booking — payment to review' : 'New booking',
-    message: `${booking.venueName ? `${booking.venueName} · ` : ''}${booking.courtName || 'A court'} · ${when}` +
-      (needsReview ? '. Check the deposit screenshot and approve it.' : '.'),
-    route: needsReview ? ROUTES.payments : ROUTES.venueAdmin,
+    title: 'New booking',
+    message: `${booking.courtName || 'A court'} · ${whenText(booking)}` +
+      (pending ? '. Malaaby is confirming the player\'s payment.' : '.'),
+    route: ROUTES.venueAdmin,
+  };
+}
+
+/** For Malaaby admins: a payment screenshot to check. */
+function paymentReviewMessage(booking) {
+  return {
+    type: 'payment_review',
+    title: 'Payment to review',
+    message: `${booking.venueName ? `${booking.venueName} · ` : ''}${booking.courtName || 'A court'} · ` +
+      `${whenText(booking)}. Check the screenshot and approve it.`,
+    route: ROUTES.payments,
   };
 }
 
@@ -126,6 +141,7 @@ module.exports = {
   needsReminder,
   reminderMessage,
   newBookingMessage,
+  paymentReviewMessage,
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,

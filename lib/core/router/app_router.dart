@@ -126,12 +126,12 @@ class AppRouter {
             return homeRoute;
           }
 
-          if ((loc.startsWith('/admin') || loc == '/payments') &&
-              !authState.user.hasAdminAccess) {
+          if (loc.startsWith('/admin') && !authState.user.hasAdminAccess) {
             return '/venues';
           }
-          // Tournaments / market management is for Malaaby admins only.
-          if (loc.startsWith('/manage') && !authState.user.isAdmin) {
+          // Payment review and tournaments / market management are for
+          // Malaaby admins only (not venue owners).
+          if ((loc == '/payments' || loc.startsWith('/manage')) && !authState.user.isAdmin) {
             return authState.user.hasAdminAccess ? '/admin' : '/venues';
           }
 

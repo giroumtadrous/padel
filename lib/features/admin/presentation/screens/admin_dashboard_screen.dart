@@ -147,7 +147,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
       length: 2,
       child: Scaffold(
       appBar: AppBar(
-        title: const Text('Admin Dashboard'),
+        title: const Text('Malaaby Admin'),
         automaticallyImplyLeading: false,
         actions: [
           if (authState is AuthAuthenticated) NotificationBell(userId: authState.user.uid),
@@ -164,7 +164,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           unselectedLabelColor: AppColors.textBlueGrey,
           labelStyle: TextStyle(fontWeight: FontWeight.w700),
           tabs: [
-            Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Finance'),
+            Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Money'),
             Tab(icon: Icon(Icons.store_rounded), text: 'Venues'),
           ],
         ),
@@ -203,10 +203,6 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
                   context.go('/admin/courts?venueId=${state.venue.id}'),
               onRevenueTap: () =>
                   context.go('/admin/revenue?venueId=${state.venue.id}'),
-              onPaymentsTap: () =>
-                  context.go('/payments'),
-              onTournamentsTap: () => context.go('/manage/tournaments'),
-              onMarketTap: () => context.go('/manage/market'),
               onSkillRequestsTap: () => context.go('/admin/skill-requests'),
               onReviewsTap: () =>
                   context.go('/admin/reviews?venueId=${state.venue.id}'),
@@ -262,9 +258,6 @@ class _DashboardContent extends StatelessWidget {
   final ValueChanged<String> onVenueChanged;
   final VoidCallback onCourtsTap;
   final VoidCallback onRevenueTap;
-  final VoidCallback onPaymentsTap;
-  final VoidCallback onTournamentsTap;
-  final VoidCallback onMarketTap;
   final VoidCallback onSkillRequestsTap;
   final VoidCallback onReviewsTap;
   final VoidCallback onMapLinkTap;
@@ -280,9 +273,6 @@ class _DashboardContent extends StatelessWidget {
     required this.onVenueChanged,
     required this.onCourtsTap,
     required this.onRevenueTap,
-    required this.onPaymentsTap,
-    required this.onTournamentsTap,
-    required this.onMarketTap,
     required this.onSkillRequestsTap,
     required this.onReviewsTap,
     required this.onMapLinkTap,
@@ -321,7 +311,9 @@ class _DashboardContent extends StatelessWidget {
           ),
           const SizedBox(height: 20),
           _buildStatsRow(context),
-          const SizedBox(height: 20),
+          const SizedBox(height: 24),
+          Text('Manage this venue', style: Theme.of(context).textTheme.headlineMedium),
+          const SizedBox(height: 12),
           _buildQuickActions(context),
           const SizedBox(height: 24),
           Text(
@@ -368,13 +360,6 @@ class _DashboardContent extends StatelessWidget {
     return Row(
       children: [
         _StatCard(
-          label: 'Revenue',
-          value: 'EGP ${state.totalRevenue.toInt()}',
-          icon: Icons.payments_rounded,
-          color: AppColors.success,
-        ),
-        const SizedBox(width: 12),
-        _StatCard(
           label: 'Bookings',
           value: '${state.todaysBookings.length}',
           icon: Icons.calendar_today_rounded,
@@ -382,17 +367,15 @@ class _DashboardContent extends StatelessWidget {
         ),
         const SizedBox(width: 12),
         _StatCard(
-          label: 'Courts',
-          value: '${state.courts.length}',
-          icon: Icons.sports_tennis_rounded,
-          color: AppColors.secondary,
+          label: 'Court revenue',
+          value: 'EGP ${state.totalRevenue.toInt()}',
+          icon: Icons.payments_rounded,
+          color: AppColors.success,
         ),
         const SizedBox(width: 12),
         _StatCard(
           label: 'Rating',
-          value: state.venue.reviewCount > 0
-              ? state.venue.rating.toStringAsFixed(1)
-              : '—',
+          value: state.venue.reviewCount > 0 ? state.venue.rating.toStringAsFixed(1) : '—',
           icon: Icons.star_rounded,
           color: AppColors.gold,
         ),
@@ -401,80 +384,36 @@ class _DashboardContent extends StatelessWidget {
   }
 
   Widget _buildQuickActions(BuildContext context) {
-    return Column(
-      children: [
-        Row(
-          children: [
-            Expanded(
-              child: _ActionCard(
-                icon: Icons.grid_view_rounded,
-                label: 'Manage Courts',
-                onTap: onCourtsTap,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _ActionCard(
-                icon: Icons.bar_chart_rounded,
-                label: 'Revenue Report',
-                onTap: onRevenueTap,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _ActionCard(
-          icon: Icons.receipt_long_rounded,
-          label: 'Payment Verification',
-          onTap: onPaymentsTap,
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _ActionCard(
-                icon: Icons.emoji_events_outlined,
-                label: 'Tournaments',
-                onTap: onTournamentsTap,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _ActionCard(
-                icon: Icons.storefront_outlined,
-                label: 'Market',
-                onTap: onMarketTap,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        Row(
-          children: [
-            Expanded(
-              child: _ActionCard(
-                icon: Icons.verified_user_outlined,
-                label: 'Skill Requests',
-                onTap: onSkillRequestsTap,
-              ),
-            ),
-            const SizedBox(width: 12),
-            Expanded(
-              child: _ActionCard(
-                icon: Icons.star_outline_rounded,
-                label: 'Reviews',
-                onTap: onReviewsTap,
-              ),
-            ),
-          ],
-        ),
-        const SizedBox(height: 12),
-        _ActionCard(
-          icon: Icons.map_outlined,
-          label: 'Edit Map Link',
-          onTap: onMapLinkTap,
-        ),
-      ],
+    Widget tile(IconData icon, String title, String subtitle, VoidCallback onTap) => ListTile(
+          onTap: onTap,
+          leading: CircleAvatar(
+            backgroundColor: AppColors.primary.withValues(alpha: 0.1),
+            child: Icon(icon, color: AppColors.primary, size: 20),
+          ),
+          title: Text(title, style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+          subtitle: Text(subtitle),
+          trailing: const Icon(Icons.chevron_right_rounded),
+        );
+    return Container(
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(16),
+        border: Border.all(color: AppColors.border),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Column(
+        children: [
+          tile(Icons.grid_view_rounded, 'Courts & prices', 'Add courts, set prices and opening hours', onCourtsTap),
+          const Divider(height: 1, indent: 72),
+          tile(Icons.bar_chart_rounded, 'Revenue report', 'Court revenue for this venue by day', onRevenueTap),
+          const Divider(height: 1, indent: 72),
+          tile(Icons.star_outline_rounded, 'Reviews', 'What players say about this venue', onReviewsTap),
+          const Divider(height: 1, indent: 72),
+          tile(Icons.map_outlined, 'Map location', 'The Google Maps link players use', onMapLinkTap),
+          const Divider(height: 1, indent: 72),
+          tile(Icons.verified_user_outlined, 'Skill requests', 'Players asking to verify their level', onSkillRequestsTap),
+        ],
+      ),
     );
   }
 }
@@ -514,49 +453,6 @@ class _StatCard extends StatelessWidget {
               ).textTheme.headlineLarge?.copyWith(color: color),
             ),
             Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-class _ActionCard extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final VoidCallback onTap;
-
-  const _ActionCard({
-    required this.icon,
-    required this.label,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 14),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Row(
-          children: [
-            Icon(icon, color: AppColors.primary, size: 22),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Text(
-                label,
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ),
-            const Icon(
-              Icons.arrow_forward_ios_rounded,
-              size: 14,
-              color: AppColors.textSecondary,
-            ),
           ],
         ),
       ),

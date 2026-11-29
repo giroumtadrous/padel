@@ -57,12 +57,17 @@ class _ManageMarketScreenState extends State<ManageMarketScreen> {
         title: const Text('Manage Market'),
         automaticallyImplyLeading: false,
       ),
-      floatingActionButton: FloatingActionButton.extended(
-        onPressed: _showCreateSheet,
-        backgroundColor: AppColors.primary,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add_rounded),
-        label: const Text('New listing', style: TextStyle(fontWeight: FontWeight.w700)),
+      // Lifted above the floating tab bar (its height is in padding.bottom;
+      // the inner Scaffold doesn't account for it when placing the button).
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: FloatingActionButton.extended(
+          onPressed: _showCreateSheet,
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('New listing', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
       ),
       body: _loading
           ? const AppLoadingSpinner()
