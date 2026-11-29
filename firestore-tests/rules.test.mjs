@@ -139,18 +139,6 @@ test('owner schedule query scoped to their venue is allowed', () =>
   assertSucceeds(getDocs(query(collection(dbAs('owner'), 'bookings'),
     where('venueId', '==', 'v1'), where('date', '==', '2026-12-01'), where('status', 'in', ['upcoming', 'completed'])))));
 
-// ── Venue check-in (BookingService.checkIn) ────────────────────────────────
-const checkIn = (uid, id = 'b1', extra = {}) =>
-  updateDoc(doc(dbAs(uid), 'bookings', id), { checkedInAt: serverTimestamp(), checkedInBy: uid, ...extra });
-
-test('venue owner can check a player in', () => assertSucceeds(checkIn('owner')));
-test('court admin can check a player in on their court', () => assertSucceeds(checkIn('courtAdmin')));
-test('owner of another venue cannot check in', () => assertFails(checkIn('otherOwner')));
-test('stranger cannot check in', () => assertFails(checkIn('stranger')));
-test('owner cannot change anything else while checking in', () => assertFails(checkIn('owner', 'b1', { paymentStatus: 'paid' })));
-test('owner cannot check in on behalf of someone else', () =>
-  assertFails(updateDoc(doc(dbAs('owner'), 'bookings/b1'), { checkedInAt: serverTimestamp(), checkedInBy: 'boss' })));
-test('cancelled bookings cannot be checked in', async () => {
-  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'bookings/gone'), { ...pending, status: 'cancelled' }));
-  await assertFails(checkIn('owner', 'gone'));
-});
+// Venue owners cannot change bookings at all (no check-in).
+test('venue owner cannot modify a booking', () =>
+  assertFails(updateDoc(doc(dbAs('owner'), 'bookings/b1'), { checkedInAt: serverTimestamp(), checkedInBy: 'owner' })));

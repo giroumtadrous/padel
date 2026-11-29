@@ -14,7 +14,7 @@ void main() {
   });
 
   test('payment methods have readable names', () {
-    expect(paymentMethodLabel(AppConstants.paymentVodafone), 'Vodafone Cash');
+    expect(paymentMethodLabel(AppConstants.paymentVodafone), 'Mobile wallet');
     expect(paymentMethodLabel(AppConstants.paymentInstaPay), 'InstaPay');
     expect(paymentMethodLabel('something_new'), 'something_new');
   });

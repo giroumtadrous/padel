@@ -639,7 +639,6 @@ class _BookingDetailsSheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final status = booking.effectiveStatus();
     final style = _statusStyle(status);
-    final ref = booking.id.length >= 8 ? booking.id.substring(0, 8).toUpperCase() : booking.id.toUpperCase();
 
     return SafeArea(
       child: Padding(
@@ -722,19 +721,6 @@ class _BookingDetailsSheet extends StatelessWidget {
                   ),
                 ),
               ],
-              if (booking.checkedInAt != null) ...[
-                const SizedBox(height: 10),
-                _Banner(
-                  icon: Icons.how_to_reg_rounded,
-                  color: AppColors.success,
-                  text: 'Checked in at the venue at ${_timeFmt.format(booking.checkedInAt!)}',
-                ),
-              ],
-              const SizedBox(height: 14),
-              Center(
-                child: Text('Booking code $ref — show it at the venue if asked',
-                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
-              ),
               const SizedBox(height: 4),
             ],
           ),
@@ -750,7 +736,7 @@ class _BookingDetailsSheet extends StatelessWidget {
       case AppConstants.paymentWallet:
         return 'Wallet';
       case AppConstants.paymentVodafone:
-        return 'Vodafone Cash';
+        return 'Mobile wallet';
       case AppConstants.paymentFawry:
         return 'Fawry';
       case AppConstants.paymentInstaPay:

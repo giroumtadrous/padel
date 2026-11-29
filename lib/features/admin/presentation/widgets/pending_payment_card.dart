@@ -10,7 +10,7 @@ final _timeFmt = DateFormat('HH:mm');
 String paymentMethodLabel(String method) {
   switch (method) {
     case AppConstants.paymentVodafone:
-      return 'Vodafone Cash';
+      return 'Mobile wallet';
     case AppConstants.paymentFawry:
       return 'Fawry';
     case AppConstants.paymentInstaPay:

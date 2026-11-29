@@ -15,11 +15,9 @@ import 'package:padel/features/booking/presentation/bloc/booking_bloc.dart';
 import 'package:padel/features/booking/presentation/bloc/booking_event.dart';
 import 'package:padel/features/booking/presentation/bloc/booking_state.dart';
 import 'package:padel/features/booking/presentation/widgets/cancellation_policy_dialog.dart';
-import 'package:padel/features/matches/data/models/open_match_model.dart';
-import 'package:padel/features/matches/presentation/bloc/matches_bloc.dart';
-import 'package:padel/features/matches/presentation/bloc/matches_event.dart';
 import 'package:padel/features/booking/domain/booking_pricing.dart';
 import 'package:padel/core/widgets/round_icon_button.dart';
+import 'package:padel/core/widgets/send_money_card.dart';
 
 class BookingConfirmScreen extends StatefulWidget {
   final String venueName;
@@ -36,10 +34,7 @@ class BookingConfirmScreen extends StatefulWidget {
 }
 
 class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
-  bool _openToMatchmaking = false;
-  double _minSkill = 1.0;
-  double _maxSkill = 7.0;
-  String _selectedPayment = AppConstants.paymentVodafone;
+  String _selectedPayment = AppConstants.paymentInstaPay;
 
   final PaymentProofStorageService _proofStorage = PaymentProofStorageService.instance;
   XFile? _proofImage;
@@ -62,10 +57,6 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
     return BlocConsumer<BookingBloc, BookingState>(
       listener: (context, state) async {
         if (state is BookingSuccess) {
-          if (_openToMatchmaking) {
-            _createOpenMatch(context, state);
-          }
-
           final booking = state.booking;
           // Only say "confirmed" when it is — transfers wait for Malaaby.
           if (booking.paymentStatus == AppConstants.paymentPaid) {
@@ -146,13 +137,9 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
 
                 // Payment proof (manual transfer methods only)
                 if (_isManualPayment) ...[
-                  _buildPaymentProofSection(),
+                  _buildPaymentProofSection(depositAmount),
                   const SizedBox(height: 20),
                 ],
-
-                // Open match section
-                _buildOpenMatchSection(context),
-                const SizedBox(height: 24),
 
                 // Total row
                 _buildTotalRow(pricing, held.durationMinutes),
@@ -220,10 +207,9 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
 
   Widget _buildPaymentSection(double walletBalance, bool walletSufficient) {
     final methods = [
-      (AppConstants.paymentVodafone, Icons.phone_android_rounded, 'Vodafone Cash', false, null),
       (AppConstants.paymentInstaPay, Icons.send_rounded, 'InstaPay', false, null),
-      (AppConstants.paymentCard, Icons.credit_card_rounded, 'Card (Visa / MC)', true, const Text('Coming soon', style: TextStyle(color: AppColors.textHint, fontSize: 11))),
-      (AppConstants.paymentFawry, Icons.account_balance_rounded, 'Fawry', true, const Text('Coming soon', style: TextStyle(color: AppColors.textHint, fontSize: 11))),
+      (AppConstants.paymentVodafone, Icons.phone_android_rounded, 'Mobile wallet', false,
+          const Text('Vodafone Cash, Orange…', style: TextStyle(color: AppColors.textHint, fontSize: 11))),
     ];
 
     return Column(
@@ -308,81 +294,6 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
     );
   }
 
-  Widget _buildOpenMatchSection(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: AppColors.divider),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              const Icon(Icons.group_add_rounded, color: AppColors.secondary, size: 20),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Open to Community',
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    Text(
-                      'Let other players join & split the cost',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              Switch(
-                value: _openToMatchmaking,
-                onChanged: (v) => setState(() => _openToMatchmaking = v),
-                activeColor: AppColors.secondary,
-              ),
-            ],
-          ),
-          if (_openToMatchmaking) ...[
-            const SizedBox(height: 12),
-            const Divider(),
-            const SizedBox(height: 10),
-            const Text(
-              'Skill Range',
-              style: TextStyle(
-                fontSize: 12,
-                fontWeight: FontWeight.w600,
-                color: AppColors.textPrimary,
-              ),
-            ),
-            Text(
-              '${_minSkill.toStringAsFixed(1)} – ${_maxSkill.toStringAsFixed(1)}',
-              style: const TextStyle(color: AppColors.secondary, fontSize: 12),
-            ),
-            RangeSlider(
-              values: RangeValues(_minSkill, _maxSkill),
-              min: 1.0,
-              max: 7.0,
-              divisions: 12,
-              activeColor: AppColors.secondary,
-              inactiveColor: AppColors.divider,
-              onChanged: (r) => setState(() {
-                _minSkill = r.start;
-                _maxSkill = r.end;
-              }),
-            ),
-          ],
-        ],
-      ),
-    );
-  }
-
   Widget _buildTotalRow(BookingPricing pricing, int durationMinutes) {
     final slots = (durationMinutes / AppConstants.slotMinutes).round();
     Widget line(String label, double amount, {bool strong = false, Color? color}) {
@@ -461,7 +372,7 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
       ),
     );
   }
-  Widget _buildPaymentProofSection() {
+  Widget _buildPaymentProofSection(double amountToSend) {
     return Container(
       padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
@@ -472,13 +383,15 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          SendMoneyCard(amount: amountToSend, method: _selectedPayment),
+          const SizedBox(height: 14),
           const Text(
             'Payment screenshot',
             style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
           ),
           const SizedBox(height: 4),
           const Text(
-            'Upload proof of your transfer for the deposit amount above.',
+            'Crop it so the amount and the date are clear.',
             style: TextStyle(fontSize: 11, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 10),
@@ -678,35 +591,6 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
 
   void _showSnack(BuildContext context, String message) {
     ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
-  }
-
-  void _createOpenMatch(BuildContext context, BookingSuccess state) {
-    final authState = context.read<AuthBloc>().state;
-    if (authState is! AuthAuthenticated) return;
-
-    final booking = state.booking;
-    final match = OpenMatchModel(
-      id: '',
-      bookingId: booking.id,
-      courtId: booking.courtId,
-      venueId: booking.venueId,
-      venueName: booking.venueName,
-      courtName: booking.courtName,
-      organizerId: authState.user.uid,
-      organizerName: authState.user.displayName,
-      date: booking.date,
-      startTime: booking.startTime,
-      endTime: booking.endTime,
-      totalSlots: 4,
-      filledSlots: 1,
-      participantIds: [authState.user.uid],
-      minSkillLevel: _minSkill,
-      maxSkillLevel: _maxSkill,
-      pricePerPlayer: booking.totalPrice / 4,
-      createdAt: DateTime.now(),
-    );
-
-    context.read<MatchesBloc>().add(CreateOpenMatch(match));
   }
 }
 

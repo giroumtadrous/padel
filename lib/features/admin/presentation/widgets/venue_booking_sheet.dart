@@ -4,11 +4,8 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/constants/app_constants.dart';
-import 'package:padel/core/errors/friendly_error.dart';
 import 'package:padel/features/admin/data/services/admin_service.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
-import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
-import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/data/services/booking_service.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -17,8 +14,8 @@ import 'package:padel/core/widgets/round_icon_button.dart';
 final _dayFmt = DateFormat('EEEE, d MMM');
 final _timeFmt = DateFormat('HH:mm');
 
-/// Booking details for the venue: who is coming, when, what's been paid,
-/// how much cash to collect — and a button to check the player in.
+/// Booking details for the venue: who is coming, when, what's been paid
+/// and how much cash to collect.
 void showVenueBookingSheet(BuildContext context, BookingModel booking, {required String venueId}) {
   showModalBottomSheet(
     context: context,
@@ -28,10 +25,6 @@ void showVenueBookingSheet(BuildContext context, BookingModel booking, {required
     builder: (_) => _VenueBookingSheet(initial: booking, venueId: venueId),
   );
 }
-
-/// The short code the player also sees in their booking details.
-String bookingCode(BookingModel b) =>
-    (b.id.length >= 8 ? b.id.substring(0, 8) : b.id).toUpperCase();
 
 class _VenueBookingSheet extends StatefulWidget {
   final BookingModel initial;
@@ -47,24 +40,6 @@ class _VenueBookingSheetState extends State<_VenueBookingSheet> {
       context.read<BookingService>().bookingStream(widget.initial.id);
   late final Future<UserModel?> _player =
       context.read<AdminService>().getUserProfile(widget.initial.userId);
-  bool _checkingIn = false;
-
-  Future<void> _checkIn(BookingModel b) async {
-    final auth = context.read<AuthBloc>().state;
-    if (auth is! AuthAuthenticated) return;
-    setState(() => _checkingIn = true);
-    try {
-      await context.read<BookingService>().checkIn(bookingId: b.id, byUid: auth.user.uid);
-    } catch (e) {
-      if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendlyError(e)), backgroundColor: AppColors.error),
-      );
-    } finally {
-      if (mounted) setState(() => _checkingIn = false);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     return StreamBuilder<BookingModel?>(
@@ -132,67 +107,11 @@ class _VenueBookingSheetState extends State<_VenueBookingSheet> {
                 _MoneyCard(booking: b),
                 const SizedBox(height: 12),
 
-                // Code to match with the player's app.
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 14),
-                  decoration: BoxDecoration(
-                    color: AppColors.cardElevated,
-                    borderRadius: BorderRadius.circular(14),
-                  ),
-                  child: Row(
-                    children: [
-                      const Expanded(
-                        child: Text(
-                          'Booking code\n(the player sees it in their app)',
-                          style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary),
-                        ),
-                      ),
-                      Text(
-                        bookingCode(b),
-                        style: const TextStyle(
-                          fontSize: 20,
-                          fontWeight: FontWeight.w800,
-                          letterSpacing: 2,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 16),
-
-                // Check-in.
                 if (cancelled)
                   const _Notice(
                     icon: Icons.cancel_rounded,
                     color: AppColors.error,
                     text: 'This booking was cancelled — the slot is free.',
-                  )
-                else if (b.checkedInAt != null)
-                  _Notice(
-                    icon: Icons.how_to_reg_rounded,
-                    color: AppColors.success,
-                    text: 'Player checked in at ${_timeFmt.format(b.checkedInAt!)}',
-                  )
-                else
-                  SizedBox(
-                    width: double.infinity,
-                    child: ElevatedButton.icon(
-                      onPressed: _checkingIn ? null : () => _checkIn(b),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.success,
-                        minimumSize: const Size.fromHeight(52),
-                      ),
-                      icon: _checkingIn
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
-                            )
-                          : const Icon(Icons.how_to_reg_rounded),
-                      label: const Text('Player arrived — check in'),
-                    ),
                   ),
               ],
             ),

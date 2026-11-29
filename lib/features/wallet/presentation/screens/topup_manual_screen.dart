@@ -10,6 +10,7 @@ import 'package:padel/core/widgets/app_button.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/core/widgets/round_icon_button.dart';
+import 'package:padel/core/widgets/send_money_card.dart';
 
 class TopUpManualScreen extends StatefulWidget {
   final double amount;
@@ -113,7 +114,7 @@ class _TopUpManualScreenState extends State<TopUpManualScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final methodLabel = widget.paymentMethod == AppConstants.paymentVodafone ? 'Vodafone Cash' : 'InstaPay';
+    final methodLabel = widget.paymentMethod == AppConstants.paymentVodafone ? 'mobile wallet' : 'InstaPay';
 
     return Scaffold(
       backgroundColor: AppColors.background,
@@ -134,36 +135,7 @@ class _TopUpManualScreenState extends State<TopUpManualScreen> {
                 textAlign: TextAlign.center,
               ),
               const SizedBox(height: 20),
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: AppColors.card,
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: AppColors.divider),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Instructions:',
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w700,
-                        color: AppColors.textPrimary,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      'Please transfer EGP ${widget.amount.toInt()} using $methodLabel to the number/address provided by the court admin or support. After completing the transfer, upload the receipt screenshot below.',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textSecondary,
-                        height: 1.4,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
+              SendMoneyCard(amount: widget.amount, method: widget.paymentMethod),
               const SizedBox(height: 24),
               // Screenshot area
               Container(

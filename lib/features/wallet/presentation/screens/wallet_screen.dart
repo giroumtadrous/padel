@@ -20,7 +20,7 @@ class WalletScreen extends StatefulWidget {
 class _WalletScreenState extends State<WalletScreen> {
   final _amountCtrl = TextEditingController();
   final _amountFormKey = GlobalKey<FormState>();
-  String _selectedMethod = AppConstants.paymentVodafone;
+  String _selectedMethod = AppConstants.paymentInstaPay;
 
   @override
   void dispose() {
@@ -134,44 +134,16 @@ class _WalletScreenState extends State<WalletScreen> {
                         child: Column(
                           children: [
                             _TopUpMethodOption(
-                              icon: Icons.phone_android_rounded,
-                              label: 'Vodafone Cash',
-                              isSelected:
-                                  _selectedMethod ==
-                                  AppConstants.paymentVodafone,
-                              onTap: () => setState(
-                                () => _selectedMethod =
-                                    AppConstants.paymentVodafone,
-                              ),
-                            ),
-                            _TopUpMethodOption(
                               icon: Icons.send_rounded,
                               label: 'InstaPay',
-                              isSelected:
-                                  _selectedMethod ==
-                                  AppConstants.paymentInstaPay,
-                              onTap: () => setState(
-                                () => _selectedMethod =
-                                    AppConstants.paymentInstaPay,
-                              ),
+                              isSelected: _selectedMethod == AppConstants.paymentInstaPay,
+                              onTap: () => setState(() => _selectedMethod = AppConstants.paymentInstaPay),
                             ),
                             _TopUpMethodOption(
-                              icon: Icons.credit_card_rounded,
-                              label: 'Card (Visa / MC)',
-                              isSelected:
-                                  _selectedMethod == AppConstants.paymentCard,
-                              disabled: true,
-                              suffix: const Text(
-                                'Coming soon',
-                                style: TextStyle(
-                                  color: AppColors.textHint,
-                                  fontSize: 11,
-                                ),
-                              ),
-                              onTap: () => setState(
-                                () =>
-                                    _selectedMethod = AppConstants.paymentCard,
-                              ),
+                              icon: Icons.phone_android_rounded,
+                              label: 'Mobile wallet (Vodafone Cash, Orange…)',
+                              isSelected: _selectedMethod == AppConstants.paymentVodafone,
+                              onTap: () => setState(() => _selectedMethod = AppConstants.paymentVodafone),
                             ),
                           ],
                         ),
@@ -182,8 +154,6 @@ class _WalletScreenState extends State<WalletScreen> {
                         onPressed: () {
                           if (!_amountFormKey.currentState!.validate()) return;
                           final amount = double.parse(_amountCtrl.text);
-                          if (_selectedMethod == AppConstants.paymentCard)
-                            return;
 
                           Navigator.of(context).push(
                             MaterialPageRoute(
@@ -253,56 +223,40 @@ class _TopUpMethodOption extends StatelessWidget {
   final IconData icon;
   final String label;
   final bool isSelected;
-  final bool disabled;
-  final Widget? suffix;
   final VoidCallback? onTap;
 
   const _TopUpMethodOption({
     required this.icon,
     required this.label,
     required this.isSelected,
-    this.disabled = false,
-    this.suffix,
     this.onTap,
   });
 
   @override
   Widget build(BuildContext context) {
     return InkWell(
-      onTap: disabled ? null : onTap,
+      onTap: onTap,
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
         child: Row(
           children: [
-            Icon(
-              icon,
-              size: 18,
-              color: disabled
-                  ? AppColors.textHint
-                  : isSelected
-                  ? AppColors.primary
-                  : AppColors.textSecondary,
-            ),
+            Icon(icon, size: 18, color: isSelected ? AppColors.primary : AppColors.textSecondary),
             const SizedBox(width: 12),
             Expanded(
               child: Text(
                 label,
                 style: TextStyle(
                   fontSize: 13,
-                  color: disabled ? AppColors.textHint : AppColors.textPrimary,
+                  color: AppColors.textPrimary,
                   fontWeight: isSelected ? FontWeight.w600 : FontWeight.w400,
                 ),
               ),
             ),
-            ?suffix,
-            if (!disabled)
-              Icon(
-                isSelected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_unchecked_rounded,
-                color: isSelected ? AppColors.primary : AppColors.textHint,
-                size: 18,
-              ),
+            Icon(
+              isSelected ? Icons.radio_button_checked_rounded : Icons.radio_button_unchecked_rounded,
+              color: isSelected ? AppColors.primary : AppColors.textHint,
+              size: 18,
+            ),
           ],
         ),
       ),

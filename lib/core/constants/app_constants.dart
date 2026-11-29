@@ -64,6 +64,10 @@ class AppConstants {
   static const String paymentInstaPay = 'instapay';
   static const String paymentWallet = 'wallet';
 
+  // Where players send InstaPay / mobile-wallet transfers (bookings and
+  // wallet top-ups). Malaaby checks the screenshot and confirms.
+  static const String paymentReceiverNumber = '01283567813';
+
   // Manual (non-instant) payment methods require photo proof + admin review.
   static const List<String> manualPaymentMethods = [
     paymentVodafone,
