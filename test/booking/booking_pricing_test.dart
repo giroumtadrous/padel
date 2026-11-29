@@ -59,6 +59,13 @@ void main() {
       expect(b.appFee, 20);
     });
 
+    test('a booking counts as completed once its start time has passed', () {
+      final b = booking(); // starts 2026-12-01 18:00
+      expect(b.effectiveStatus(DateTime(2026, 12, 1, 17, 59)), BookingStatus.upcoming);
+      expect(b.effectiveStatus(DateTime(2026, 12, 1, 18)), BookingStatus.completed);
+      expect(b.copyWith(status: BookingStatus.cancelled).effectiveStatus(DateTime(2027)), BookingStatus.cancelled);
+    });
+
     test('venueShare/appFee survive a JSON round trip', () {
       final b = booking(appFee: 30, venueShare: 200);
       final json = b.toJson();

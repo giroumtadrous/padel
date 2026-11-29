@@ -7,6 +7,10 @@ class AppNotification {
   final String message;
   final bool read;
   final String? bookingId;
+  final String? type;
+
+  /// Screen to open when tapped (set by whoever created the notification).
+  final String? route;
   final DateTime createdAt;
 
   const AppNotification({
@@ -16,8 +20,19 @@ class AppNotification {
     required this.message,
     required this.read,
     this.bookingId,
+    this.type,
+    this.route,
     required this.createdAt,
   });
+
+  /// Where tapping this notification should take the user. Falls back to
+  /// the booking itself for older notifications without a route.
+  String? get target {
+    final r = route;
+    if (r != null && r.startsWith('/')) return r;
+    if (bookingId != null && bookingId!.isNotEmpty) return '/bookings?booking=$bookingId';
+    return null;
+  }
 
   factory AppNotification.fromJson(Map<String, dynamic> json) => AppNotification(
         id: json['id'] as String? ?? '',
@@ -26,6 +41,8 @@ class AppNotification {
         message: json['message'] as String? ?? '',
         read: json['read'] as bool? ?? false,
         bookingId: json['bookingId'] as String?,
+        type: json['type'] as String?,
+        route: json['route'] as String?,
         createdAt: (json['createdAt'] as Timestamp?)?.toDate() ?? DateTime.now(),
       );
 }

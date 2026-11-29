@@ -89,6 +89,20 @@ function cancelledBookingMessage(booking) {
   };
 }
 
+/** Screen for a notification: its own route, else the booking it is about. */
+function routeFor(notification) {
+  if (typeof notification.route === 'string' && notification.route.startsWith('/')) return notification.route;
+  if (notification.bookingId) return `${ROUTES.booking}?booking=${notification.bookingId}`;
+  return ROUTES.booking;
+}
+
+/** A booking becomes "completed" once its game has started. */
+function shouldComplete(booking, now) {
+  return booking.status === 'upcoming' &&
+    booking.startTime instanceof Date &&
+    booking.startTime.getTime() <= now.getTime();
+}
+
 /** True when a booking went from active to cancelled by the player
  *  (not by an admin rejecting the payment — the player is told about that). */
 function wasCancelledByPlayer(before, after) {
@@ -115,4 +129,6 @@ module.exports = {
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,
+  routeFor,
+  shouldComplete,
 };

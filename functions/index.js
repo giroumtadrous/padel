@@ -35,6 +35,8 @@ const {
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,
+  routeFor,
+  shouldComplete,
 } = require('./lib/messages');
 
 initializeApp();
@@ -60,7 +62,7 @@ exports.sendPushForNotification = onDocumentCreated('notifications/{notification
       notificationId: snap.id,
       bookingId: n.bookingId,
       type: n.type || 'general',
-      route: n.route || '/bookings',
+      route: routeFor(n),
     },
   });
 
@@ -100,7 +102,7 @@ exports.bookingReminders = onSchedule(
           title: msg.title,
           message: msg.message,
           type: msg.type,
-          route: msg.route,
+          route: `${msg.route}?booking=${doc.id}`,
           bookingId: doc.id,
           read: false,
           createdAt: FieldValue.serverTimestamp(),
@@ -111,6 +113,34 @@ exports.bookingReminders = onSchedule(
       if (created) sent++;
     }
     logger.info('Reminder run finished', { checked: snap.size, sent });
+  },
+);
+
+// ── Mark started games as completed ────────────────────────────────────────
+
+exports.completeStartedBookings = onSchedule(
+  { schedule: 'every 15 minutes', timeZone: TIME_ZONE },
+  async () => {
+    const now = new Date();
+    let completed = 0;
+    // Page through in batches (Firestore batches hold up to 500 writes).
+    for (;;) {
+      const snap = await db.collection('bookings')
+        .where('status', '==', 'upcoming')
+        .where('startTime', '<=', Timestamp.fromDate(now))
+        .limit(300)
+        .get();
+      const due = snap.docs.filter((d) => shouldComplete(toBooking(d.data()), now));
+      if (due.length === 0) break;
+      const batch = db.batch();
+      for (const d of due) {
+        batch.update(d.ref, { status: 'completed', completedAt: FieldValue.serverTimestamp() });
+      }
+      await batch.commit();
+      completed += due.length;
+      if (snap.size < 300) break;
+    }
+    logger.info('Completed started bookings', { completed });
   },
 );
 

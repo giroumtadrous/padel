@@ -74,3 +74,17 @@ test('tokensFor merges the token list with the legacy single token', () => {
   assert.deepEqual(tokensFor({}), []);
   assert.deepEqual(tokensFor(undefined), []);
 });
+
+test('routeFor prefers the notification route, else opens its booking', () => {
+  assert.equal(m.routeFor({ route: '/payments', bookingId: 'b1' }), '/payments');
+  assert.equal(m.routeFor({ bookingId: 'b1' }), '/bookings?booking=b1');
+  assert.equal(m.routeFor({ route: 'not-a-path' }), '/bookings');
+});
+
+test('shouldComplete: only upcoming games whose start time has passed', () => {
+  assert.equal(m.shouldComplete(booking({ startTime: inMinutes(-1) }), now), true);
+  assert.equal(m.shouldComplete(booking({ startTime: inMinutes(0) }), now), true);
+  assert.equal(m.shouldComplete(booking({ startTime: inMinutes(5) }), now), false);
+  assert.equal(m.shouldComplete(booking({ startTime: inMinutes(-60), status: 'cancelled' }), now), false);
+  assert.equal(m.shouldComplete(booking({ startTime: inMinutes(-60), status: 'completed' }), now), false);
+});

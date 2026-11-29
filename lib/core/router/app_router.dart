@@ -332,7 +332,9 @@ class AppRouter {
               routes: [
                 GoRoute(
                   path: '/bookings',
-                  builder: (_, __) => const MyBookingsScreen(),
+                  builder: (_, state) => MyBookingsScreen(
+                    focusBookingId: state.uri.queryParameters['booking'],
+                  ),
                 ),
               ],
             ),

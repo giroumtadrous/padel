@@ -524,6 +524,19 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                     icon: const Icon(Icons.close, size: 16, color: Colors.white),
                   ),
                 ),
+                Positioned(
+                  top: 6,
+                  left: 6,
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.black54,
+                      visualDensity: VisualDensity.compact,
+                    ),
+                    onPressed: _uploadingProof ? null : _recropProof,
+                    icon: const Icon(Icons.crop_rounded, size: 16, color: Colors.white),
+                    label: const Text('Crop', style: TextStyle(color: Colors.white)),
+                  ),
+                ),
               ],
             ),
           const SizedBox(height: 10),
@@ -551,13 +564,22 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
     );
   }
 
+  Future<void> _recropProof() async {
+    final current = _proofImage;
+    if (current == null) return;
+    final cropped = await _proofStorage.crop(context, current);
+    if (mounted) setState(() => _proofImage = cropped);
+  }
+
   Future<void> _pickProofImage(ImageSource source) async {
     try {
       final image = source == ImageSource.camera
           ? await _proofStorage.pickFromCamera()
           : await _proofStorage.pickFromGallery();
       if (image == null || !mounted) return;
-      setState(() => _proofImage = image);
+      final cropped = await _proofStorage.crop(context, image);
+      if (!mounted) return;
+      setState(() => _proofImage = cropped);
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(

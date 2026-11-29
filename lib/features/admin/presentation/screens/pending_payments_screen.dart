@@ -10,6 +10,7 @@ import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/data/services/booking_service.dart';
+import 'package:padel/core/widgets/notification_bell.dart';
 
 /// "Payments" bottom-bar tab for admins and venue owners: every deposit
 /// waiting for review across the venues they manage, soonest game first.
@@ -61,7 +62,11 @@ class _PendingPaymentsScreenState extends State<PendingPaymentsScreen> {
     final auth = context.watch<AuthBloc>().state;
     return Scaffold(
       backgroundColor: AppColors.background,
-      appBar: AppBar(title: const Text('Payments to review'), automaticallyImplyLeading: false),
+      appBar: AppBar(
+        title: const Text('Payments to review'),
+        automaticallyImplyLeading: false,
+        actions: [if (auth is AuthAuthenticated) NotificationBell(userId: auth.user.uid)],
+      ),
       body: auth is! AuthAuthenticated
           ? const SizedBox.shrink()
           : StreamBuilder<List<BookingModel>>(

@@ -1,6 +1,8 @@
 import 'dart:io';
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:firebase_storage/firebase_storage.dart';
+import 'package:flutter/material.dart';
+import 'package:image_cropper/image_cropper.dart';
 import 'package:image_picker/image_picker.dart';
 
 /// Uploads manual-payment (Vodafone Cash / Fawry / InstaPay) transfer proof
@@ -19,6 +21,40 @@ class PaymentProofStorageService {
       imageQuality: 85,
       maxWidth: 2048,
     );
+  }
+
+  /// Lets the player crop the screenshot to the part that matters (amount,
+  /// reference, date) — free aspect ratio. Returns the cropped image, or the
+  /// original if they back out or the cropper isn't available (e.g. web).
+  Future<XFile> crop(BuildContext context, XFile image) async {
+    if (kIsWeb) return image;
+    try {
+      final cropped = await ImageCropper().cropImage(
+        sourcePath: image.path,
+        compressQuality: 90,
+        uiSettings: [
+          AndroidUiSettings(
+            toolbarTitle: 'Crop screenshot',
+            toolbarColor: const Color(0xFF0B1F3A),
+            toolbarWidgetColor: Colors.white,
+            statusBarLight: false,
+            activeControlsWidgetColor: const Color(0xFFE63946),
+            initAspectRatio: CropAspectRatioPreset.original,
+            lockAspectRatio: false,
+            hideBottomControls: false,
+          ),
+          IOSUiSettings(
+            title: 'Crop screenshot',
+            aspectRatioLockEnabled: false,
+            resetAspectRatioEnabled: true,
+            doneButtonTitle: 'Use',
+          ),
+        ],
+      );
+      return cropped == null ? image : XFile(cropped.path);
+    } catch (_) {
+      return image;
+    }
   }
 
   Future<XFile?> pickFromCamera() {

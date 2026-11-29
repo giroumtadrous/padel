@@ -436,6 +436,8 @@ class BookingService {
         tx.set(notificationRef, {
           'userId': booking.userId,
           'title': 'Payment approved',
+        'type': 'payment_approved',
+        'route': '/bookings?booking=${booking.id}',
           'message':
               'Your deposit for ${booking.courtName} was approved. Your booking is confirmed.',
           'read': false,
@@ -453,6 +455,8 @@ class BookingService {
       tx.set(notificationRef, {
         'userId': booking.userId,
         'title': 'Payment rejected',
+        'type': 'payment_rejected',
+        'route': '/bookings?booking=${booking.id}',
         'message':
             'Your deposit proof for ${booking.courtName} was rejected and the booking was cancelled.',
         'read': false,

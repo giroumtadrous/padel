@@ -141,6 +141,14 @@ class BookingModel {
         'cancelledAt': cancelledAt != null ? Timestamp.fromDate(cancelledAt!) : null,
       };
 
+  /// Status as players should see it: a booking counts as completed as soon
+  /// as its start time has passed, even before the server-side job
+  /// (`completeStartedBookings`) has saved `completed`.
+  BookingStatus effectiveStatus([DateTime? now]) {
+    if (status != BookingStatus.upcoming) return status;
+    return startTime.isAfter(now ?? DateTime.now()) ? BookingStatus.upcoming : BookingStatus.completed;
+  }
+
   /// Half the court price, collected online, that Malaaby owes the venue.
   double get venueShare => _venueShare ?? (totalPrice - cashDueAmount);
 

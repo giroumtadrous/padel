@@ -7,11 +7,14 @@ import 'package:padel/core/widgets/app_error_view.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/admin/data/services/admin_service.dart';
 import 'package:padel/features/admin/presentation/screens/courts_hours_grid.dart';
+import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
+import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/auth/data/models/user_model.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/finance/presentation/screens/owner_earnings_view.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
 import 'package:padel/features/venues/data/models/venue_model.dart';
+import 'package:padel/core/widgets/notification_bell.dart';
 
 /// Scoped venue-owner dashboard. Owners can inspect every assigned court and
 /// block or unblock maintenance slots, but cannot edit venue configuration.
@@ -78,6 +81,10 @@ class _CourtAdminDashboardScreenState extends State<CourtAdminDashboardScreen> {
         title: const Text('My Venue'),
         automaticallyImplyLeading: false,
         actions: [
+          Builder(builder: (context) {
+            final auth = context.watch<AuthBloc>().state;
+            return auth is AuthAuthenticated ? NotificationBell(userId: auth.user.uid) : const SizedBox.shrink();
+          }),
           IconButton(
             onPressed: _pickDate,
             tooltip: 'Pick date (Schedule tab)',

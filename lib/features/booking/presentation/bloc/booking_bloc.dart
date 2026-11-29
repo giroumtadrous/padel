@@ -111,13 +111,11 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
       onData: (bookings) {
         final now = DateTime.now();
         final upcoming = bookings
-            .where((b) => b.status == BookingStatus.upcoming && b.startTime.isAfter(now))
-            .toList();
+            .where((b) => b.effectiveStatus(now) == BookingStatus.upcoming)
+            .toList()
+          ..sort((a, b) => a.startTime.compareTo(b.startTime)); // soonest first
         final past = bookings
-            .where((b) =>
-                b.status == BookingStatus.cancelled ||
-                b.status == BookingStatus.completed ||
-                (b.status == BookingStatus.upcoming && b.startTime.isBefore(now)))
+            .where((b) => b.effectiveStatus(now) != BookingStatus.upcoming)
             .toList();
         emit(BookingHistoryLoaded(upcoming: upcoming, past: past));
       },

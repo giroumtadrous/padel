@@ -17,6 +17,7 @@ import 'package:padel/features/auth/data/models/user_model.dart';
 import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/finance/presentation/screens/admin_finance_view.dart';
 import 'package:padel/features/venues/data/models/venue_model.dart';
+import 'package:padel/core/widgets/notification_bell.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -149,6 +150,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
         title: const Text('Admin Dashboard'),
         automaticallyImplyLeading: false,
         actions: [
+          if (authState is AuthAuthenticated) NotificationBell(userId: authState.user.uid),
           IconButton(
             onPressed: () => _pickDate(),
             tooltip: 'Pick date (Venues tab)',

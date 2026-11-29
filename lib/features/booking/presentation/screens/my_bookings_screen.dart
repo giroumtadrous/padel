@@ -13,7 +13,10 @@ import 'package:padel/features/booking/presentation/screens/booking_history_scre
 /// Bottom-bar "Bookings" tab — the player's upcoming and past sessions, one
 /// tap away from anywhere in the app. Guests see a sign-in prompt instead.
 class MyBookingsScreen extends StatelessWidget {
-  const MyBookingsScreen({super.key});
+  /// Booking to open (from `/bookings?booking=<id>`, e.g. a notification).
+  final String? focusBookingId;
+
+  const MyBookingsScreen({super.key, this.focusBookingId});
 
   @override
   Widget build(BuildContext context) {
@@ -53,7 +56,13 @@ class MyBookingsScreen extends StatelessWidget {
                     ),
                     sliver: SliverToBoxAdapter(
                       // Keyed by uid so switching accounts reloads history.
-                      child: BookingsSection(key: ValueKey(user.uid), showTitle: false),
+                      child: BookingsSection(
+                        // Re-created per user and per focused booking so a new
+                        // notification tap opens its booking again.
+                        key: ValueKey('${user.uid}-$focusBookingId'),
+                        showTitle: false,
+                        focusBookingId: focusBookingId,
+                      ),
                     ),
                   ),
               ],
