@@ -20,8 +20,6 @@ class UserModel {
   // New features
   final List<String> favoriteVenueIds;
   final double walletBalance;
-  final int loyaltyBookingCount;
-  final bool loyaltyDiscountEligible;
   final String? fcmToken;
   final bool phoneVerified;
   final bool phoneVerificationSkipped;
@@ -42,8 +40,6 @@ class UserModel {
     required this.createdAt,
     this.favoriteVenueIds = const [],
     this.walletBalance = 0.0,
-    this.loyaltyBookingCount = 0,
-    this.loyaltyDiscountEligible = false,
     this.fcmToken,
     this.phoneVerified = false,
     this.phoneVerificationSkipped = false,
@@ -79,9 +75,6 @@ class UserModel {
         json['favoriteVenueIds'] as List? ?? [],
       ),
       walletBalance: (json['walletBalance'] as num?)?.toDouble() ?? 0.0,
-      loyaltyBookingCount: json['loyaltyBookingCount'] as int? ?? 0,
-      loyaltyDiscountEligible:
-          json['loyaltyDiscountEligible'] as bool? ?? false,
       fcmToken: json['fcmToken'] as String?,
       phoneVerified: json['phoneVerified'] as bool? ?? false,
       phoneVerificationSkipped:
@@ -105,8 +98,6 @@ class UserModel {
     'createdAt': Timestamp.fromDate(createdAt),
     'favoriteVenueIds': favoriteVenueIds,
     'walletBalance': walletBalance,
-    'loyaltyBookingCount': loyaltyBookingCount,
-    'loyaltyDiscountEligible': loyaltyDiscountEligible,
     'fcmToken': fcmToken,
     'phoneVerified': phoneVerified,
     'phoneVerificationSkipped': phoneVerificationSkipped,
@@ -123,8 +114,6 @@ class UserModel {
     List<String>? managedVenueIds,
     List<String>? favoriteVenueIds,
     double? walletBalance,
-    int? loyaltyBookingCount,
-    bool? loyaltyDiscountEligible,
     String? fcmToken,
     bool? phoneVerified,
     bool? phoneVerificationSkipped,
@@ -143,9 +132,6 @@ class UserModel {
       createdAt: createdAt,
       favoriteVenueIds: favoriteVenueIds ?? this.favoriteVenueIds,
       walletBalance: walletBalance ?? this.walletBalance,
-      loyaltyBookingCount: loyaltyBookingCount ?? this.loyaltyBookingCount,
-      loyaltyDiscountEligible:
-          loyaltyDiscountEligible ?? this.loyaltyDiscountEligible,
       fcmToken: fcmToken ?? this.fcmToken,
       phoneVerified: phoneVerified ?? this.phoneVerified,
       phoneVerificationSkipped:

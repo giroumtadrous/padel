@@ -19,13 +19,11 @@ import 'package:padel/features/booking/presentation/bloc/booking_state.dart';
 class CardPaymentScreen extends StatefulWidget {
   final String venueName;
   final String courtName;
-  final bool useLoyaltyDiscount;
 
   const CardPaymentScreen({
     super.key,
     required this.venueName,
     required this.courtName,
-    required this.useLoyaltyDiscount,
   });
 
   @override
@@ -67,7 +65,6 @@ class _CardPaymentScreenState extends State<CardPaymentScreen> {
           venueName: widget.venueName,
           courtName: widget.courtName,
           paymentMethod: AppConstants.paymentCard,
-          useLoyaltyDiscount: widget.useLoyaltyDiscount,
         ));
   }
 

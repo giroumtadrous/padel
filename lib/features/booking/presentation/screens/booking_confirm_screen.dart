@@ -9,7 +9,6 @@ import 'package:padel/core/constants/app_constants.dart';
 import 'package:padel/core/services/notification_service.dart';
 import 'package:padel/core/services/payment_proof_storage_service.dart';
 import 'package:padel/core/widgets/app_button.dart';
-import 'package:padel/features/auth/data/services/auth_service.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/booking/presentation/bloc/booking_bloc.dart';
@@ -19,6 +18,7 @@ import 'package:padel/features/booking/presentation/widgets/cancellation_policy_
 import 'package:padel/features/matches/data/models/open_match_model.dart';
 import 'package:padel/features/matches/presentation/bloc/matches_bloc.dart';
 import 'package:padel/features/matches/presentation/bloc/matches_event.dart';
+import 'package:padel/features/booking/domain/booking_pricing.dart';
 
 class BookingConfirmScreen extends StatefulWidget {
   final String venueName;
@@ -65,16 +65,6 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
             _createOpenMatch(context, state);
           }
 
-          // Record loyalty booking
-          final authState = context.read<AuthBloc>().state;
-          if (authState is AuthAuthenticated) {
-            try {
-              await context
-                  .read<AuthService>()
-                  .recordLoyaltyBooking(authState.user.uid);
-            } catch (_) {}
-          }
-
           // Show local notification
           final booking = state.booking;
           await NotificationService().showBookingConfirmation(
@@ -119,14 +109,11 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
         final authState = context.read<AuthBloc>().state;
         final user = authState is AuthAuthenticated ? authState.user : null;
 
-        final bool hasLoyaltyDiscount = user?.loyaltyDiscountEligible ?? false;
-        final double displayPrice = hasLoyaltyDiscount
-            ? held.totalPrice * (1 - AppConstants.loyaltyDiscountPercent)
-            : held.totalPrice;
-        final double halfPrice = displayPrice / 2.0;
-        final double hourlyDeposit = AppConstants.depositPerHour * (held.durationMinutes / 60.0);
-        final double depositAmount = halfPrice + hourlyDeposit;
-        final double cashDueAmount = displayPrice - halfPrice;
+        final pricing = BookingPricing.calculate(
+          courtPrice: held.totalPrice,
+          durationMinutes: held.durationMinutes,
+        );
+        final double depositAmount = pricing.payOnline;
         final bool walletSufficient =
             (user?.walletBalance ?? 0) >= depositAmount;
 
@@ -149,48 +136,6 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                 _buildBookingSummary(context, held),
                 const SizedBox(height: 20),
 
-                // Loyalty discount banner
-                if (hasLoyaltyDiscount) ...[
-                  Container(
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(12),
-                    decoration: BoxDecoration(
-                      color: AppColors.successLight,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: AppColors.success.withValues(alpha: 0.3)),
-                    ),
-                    child: Row(
-                      children: [
-                        const Icon(Icons.card_giftcard_rounded,
-                            color: AppColors.success, size: 20),
-                        const SizedBox(width: 10),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              const Text(
-                                'Loyalty 50% OFF applied!',
-                                style: TextStyle(
-                                  color: AppColors.success,
-                                  fontWeight: FontWeight.w700,
-                                  fontSize: 13,
-                                ),
-                              ),
-                              Text(
-                                'You\'ve earned a discount for your loyalty',
-                                style: TextStyle(
-                                    color: AppColors.success.withValues(alpha: 0.8),
-                                    fontSize: 11),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  const SizedBox(height: 20),
-                ],
-
                 // Payment method
                 _buildPaymentSection(user?.walletBalance ?? 0, walletSufficient),
                 const SizedBox(height: 20),
@@ -206,15 +151,15 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                 const SizedBox(height: 24),
 
                 // Total row
-                _buildTotalRow(context, depositAmount, cashDueAmount, hasLoyaltyDiscount, held.totalPrice),
+                _buildTotalRow(pricing, held.durationMinutes),
                 const SizedBox(height: 20),
 
                 AppButton(
                   label: _isCardPayment
                       ? 'Enter Card Details (EGP ${depositAmount.toStringAsFixed(0)})'
-                      : 'Pay Deposit (EGP ${depositAmount.toStringAsFixed(0)}) & Confirm',
+                      : 'Pay EGP ${depositAmount.toStringAsFixed(0)} & Confirm',
                   isLoading: state is BookingInProgress || _uploadingProof,
-                  onPressed: () => _proceed(context, hasLoyaltyDiscount),
+                  onPressed: () => _proceed(context),
                 ),
                 const SizedBox(height: 12),
                 AppButton(
@@ -434,14 +379,36 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
     );
   }
 
-  Widget _buildTotalRow(
-    BuildContext context,
-    double depositAmount,
-    double cashDueAmount,
-    bool hasDiscount,
-    double originalPrice,
-  ) {
-    final grandTotal = depositAmount + cashDueAmount;
+  Widget _buildTotalRow(BookingPricing pricing, int durationMinutes) {
+    final slots = (durationMinutes / AppConstants.slotMinutes).round();
+    Widget line(String label, double amount, {bool strong = false, Color? color}) {
+      return Padding(
+        padding: const EdgeInsets.symmetric(vertical: 3),
+        child: Row(
+          children: [
+            Expanded(
+              child: Text(
+                label,
+                style: TextStyle(
+                  fontSize: strong ? 14 : 13,
+                  fontWeight: strong ? FontWeight.w700 : FontWeight.w400,
+                  color: strong ? AppColors.textPrimary : AppColors.textSecondary,
+                ),
+              ),
+            ),
+            Text(
+              'EGP ${amount.toStringAsFixed(0)}',
+              style: TextStyle(
+                fontSize: strong ? 15 : 13,
+                fontWeight: strong ? FontWeight.w700 : FontWeight.w600,
+                color: color ?? (strong ? AppColors.textPrimary : AppColors.textSecondary),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
     return Container(
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
@@ -452,48 +419,28 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'Court price (cash at venue)',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 13),
-              ),
-              Row(
-                children: [
-                  if (hasDiscount) ...[
-                    Text(
-                      'EGP ${originalPrice.toStringAsFixed(0)}',
-                      style: const TextStyle(
-                        fontSize: 13,
-                        color: AppColors.textHint,
-                        decoration: TextDecoration.lineThrough,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                  ],
-                  Text(
-                    'EGP ${cashDueAmount.toStringAsFixed(0)}',
-                    style: const TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: AppColors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          line('Court price', pricing.courtPrice, strong: true),
           const Divider(height: 20),
+          const Text(
+            'Pay now in the app',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.textHint),
+          ),
+          const SizedBox(height: 4),
+          line('Half of the court price', pricing.venueShare),
+          line(
+            'Booking fee (EGP ${AppConstants.appFeePerSlot.toStringAsFixed(0)} × $slots slot${slots == 1 ? '' : 's'})',
+            pricing.appFee,
+          ),
+          const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               const Text(
-                'Booking deposit (pay now)',
+                'Pay now',
                 style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
               ),
               Text(
-                'EGP ${depositAmount.toStringAsFixed(0)}',
+                'EGP ${pricing.payOnline.toStringAsFixed(0)}',
                 style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
@@ -503,28 +450,13 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
             ],
           ),
           const Divider(height: 20),
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              const Text(
-                'You\'ll pay in total',
-                style: TextStyle(fontSize: 12, color: AppColors.textHint),
-              ),
-              Text(
-                'EGP ${grandTotal.toStringAsFixed(0)}',
-                style: const TextStyle(
-                  fontSize: 13,
-                  fontWeight: FontWeight.w600,
-                  color: AppColors.textHint,
-                ),
-              ),
-            ],
-          ),
+          line('Pay at the venue (cash)', pricing.cashAtVenue, strong: true),
+          const SizedBox(height: 2),
+          line('Total', pricing.playerTotal, color: AppColors.textHint),
         ],
       ),
     );
   }
-
   Widget _buildPaymentProofSection() {
     return Container(
       padding: const EdgeInsets.all(14),
@@ -637,7 +569,7 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
   /// Card payment needs its own details screen; every other method confirms
   /// right here (manual transfer methods just need the proof photo above;
   /// wallet needs nothing extra at all).
-  Future<void> _proceed(BuildContext context, bool useLoyaltyDiscount) async {
+  Future<void> _proceed(BuildContext context) async {
     // Only show the policy dialog once per session
     if (!_policyDialogShown) {
       _policyDialogShown = true;
@@ -651,12 +583,11 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
               context.push('/booking/card-payment', extra: {
                 'venueName': widget.venueName,
                 'courtName': widget.courtName,
-                'useLoyaltyDiscount': useLoyaltyDiscount,
               });
             }
             return;
           }
-          await _confirm(context, useLoyaltyDiscount);
+          await _confirm(context);
         },
       );
     } else {
@@ -668,16 +599,15 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
           context.push('/booking/card-payment', extra: {
             'venueName': widget.venueName,
             'courtName': widget.courtName,
-            'useLoyaltyDiscount': useLoyaltyDiscount,
           });
         }
         return;
       }
-      await _confirm(context, useLoyaltyDiscount);
+      await _confirm(context);
     }
   }
 
-  Future<void> _confirm(BuildContext context, bool useLoyaltyDiscount) async {
+  Future<void> _confirm(BuildContext context) async {
     final authState = context.read<AuthBloc>().state;
     if (authState is! AuthAuthenticated) return;
 
@@ -714,7 +644,6 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
           venueName: widget.venueName,
           courtName: widget.courtName,
           paymentMethod: _selectedPayment,
-          useLoyaltyDiscount: useLoyaltyDiscount,
           paymentProofUrl: proofUrl,
         ));
   }

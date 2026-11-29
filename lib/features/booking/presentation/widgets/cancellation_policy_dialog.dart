@@ -57,7 +57,7 @@ class _CancellationPolicyDialogState extends State<CancellationPolicyDialog> {
                     icon: Icons.check_circle_outline,
                     title: 'Cancel 6+ Hours Before',
                     subtitle:
-                        'Full refund to wallet (minus deposit) if cancelled 6 hours or more before your booking time.',
+                        'What you paid in the app, except the booking fee, goes back to your Malaaby wallet.',
                     color: AppColors.success,
                   ),
                   const SizedBox(height: 12),
@@ -65,15 +65,15 @@ class _CancellationPolicyDialogState extends State<CancellationPolicyDialog> {
                     icon: Icons.info_outline,
                     title: 'Cancel Within 6 Hours',
                     subtitle:
-                        'No refund if cancelled less than 6 hours before your booking time. Payment is forfeited.',
+                        'No refund if you cancel less than 6 hours before your game.',
                     color: AppColors.warning,
                   ),
                   const SizedBox(height: 12),
                   _PolicyItem(
                     icon: Icons.card_giftcard_rounded,
-                    title: 'Deposit Non-Refundable',
+                    title: 'Booking Fee Non-Refundable',
                     subtitle:
-                        'Deposit amount is non-refundable under any circumstances.',
+                        'The booking fee (EGP 15 per 30 minutes) is never refunded.',
                     color: AppColors.secondary,
                   ),
                 ],

@@ -792,35 +792,6 @@ class AuthService {
     return _fetchUserModel(uid);
   }
 
-  /// Records a loyalty booking. Sets eligible=true when count reaches a multiple of 5.
-  Future<UserModel> recordLoyaltyBooking(String uid) async {
-    final doc = await _db
-        .collection(AppConstants.usersCollection)
-        .doc(uid)
-        .get();
-    if (!doc.exists) throw Exception('User profile not found');
-
-    final user = UserModel.fromJson(doc.data()!);
-    final newCount = user.loyaltyBookingCount + 1;
-    final eligible = newCount % AppConstants.loyaltyBookingsRequired == 0;
-
-    await _db.collection(AppConstants.usersCollection).doc(uid).update({
-      'loyaltyBookingCount': newCount,
-      'loyaltyDiscountEligible': eligible,
-    });
-
-    return _fetchUserModel(uid);
-  }
-
-  /// Resets loyalty discount eligibility after it has been used.
-  Future<UserModel> consumeLoyaltyDiscount(String uid) async {
-    await _db.collection(AppConstants.usersCollection).doc(uid).update({
-      'loyaltyDiscountEligible': false,
-    });
-    return _fetchUserModel(uid);
-  }
-
-  /// Saves FCM token to user document.
   /// Registers this device for push. Users can be signed in on several
   /// devices, so tokens are kept as a list; `fcmToken` (the latest device)
   /// is kept for older code that reads a single token.

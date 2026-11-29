@@ -101,7 +101,7 @@ class _BookingsSectionState extends State<BookingsSection> {
                         const Padding(
                           padding: EdgeInsets.only(top: 4),
                           child: Text(
-                            'Cancelled within 6 hours - No refund applicable',
+                            'No refund: cancelled less than 6 hours before the game, or the payment wasn\'t confirmed yet.',
                             style: TextStyle(fontSize: 12),
                           ),
                         ),

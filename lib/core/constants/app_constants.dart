@@ -76,11 +76,10 @@ class AppConstants {
   static const String paymentPaid = 'paid';
   static const String paymentRejected = 'rejected';
 
-  // Deposit-based booking: a flat fee (EGP) per booked hour is paid in-app to
-  // hold the slot; the full court price is paid separately in cash at the venue.
-  static const double depositPerHour = 20.0;
-
-  // Loyalty
-  static const int loyaltyBookingsRequired = 5;
-  static const double loyaltyDiscountPercent = 0.50;
+  // Booking payments (see BookingPricing): the player pays half the court
+  // price + Malaaby's fee online, and the other half in cash at the venue.
+  // Malaaby keeps the fee (15 EGP per 30-min slot = 30 EGP/hour) and pays the
+  // venue the half it collected online.
+  static const int slotMinutes = 30;
+  static const double appFeePerSlot = 15.0;
 }

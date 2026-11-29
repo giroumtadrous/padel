@@ -40,6 +40,12 @@ class BookingModel {
   final double totalPrice;
   final double depositAmount;
   final double cashDueAmount;
+
+  /// Malaaby's booking fee and the half of the court price collected online
+  /// for the venue (see BookingPricing). Stored on new bookings; older
+  /// bookings derive them from the amounts above.
+  final double? _appFee;
+  final double? _venueShare;
   final BookingStatus status;
   final bool isOpenMatch;
   final String? openMatchId;
@@ -64,6 +70,8 @@ class BookingModel {
     required this.totalPrice,
     this.depositAmount = 0.0,
     this.cashDueAmount = 0.0,
+    double? appFee,
+    double? venueShare,
     this.status = BookingStatus.upcoming,
     this.isOpenMatch = false,
     this.openMatchId,
@@ -72,7 +80,8 @@ class BookingModel {
     this.paymentProofUrl,
     required this.createdAt,
     this.cancelledAt,
-  });
+  })  : _appFee = appFee,
+        _venueShare = venueShare;
 
   factory BookingModel.fromJson(Map<String, dynamic> json) => BookingModel(
         id: json['id'] as String? ?? '',
@@ -91,6 +100,8 @@ class BookingModel {
         totalPrice: (json['totalPrice'] as num?)?.toDouble() ?? 0.0,
         depositAmount: (json['depositAmount'] as num?)?.toDouble() ?? 0.0,
         cashDueAmount: (json['cashDueAmount'] as num?)?.toDouble() ?? 0.0,
+        appFee: (json['appFee'] as num?)?.toDouble(),
+        venueShare: (json['venueShare'] as num?)?.toDouble(),
         status: bookingStatusFromString(json['status'] as String? ?? AppConstants.bookingUpcoming),
         isOpenMatch: json['isOpenMatch'] as bool? ?? false,
         openMatchId: json['openMatchId'] as String?,
@@ -118,6 +129,8 @@ class BookingModel {
         'totalPrice': totalPrice,
         'depositAmount': depositAmount,
         'cashDueAmount': cashDueAmount,
+        'appFee': appFee,
+        'venueShare': venueShare,
         'status': bookingStatusToString(status),
         'isOpenMatch': isOpenMatch,
         'openMatchId': openMatchId,
@@ -127,6 +140,12 @@ class BookingModel {
         'createdAt': Timestamp.fromDate(createdAt),
         'cancelledAt': cancelledAt != null ? Timestamp.fromDate(cancelledAt!) : null,
       };
+
+  /// Half the court price, collected online, that Malaaby owes the venue.
+  double get venueShare => _venueShare ?? (totalPrice - cashDueAmount);
+
+  /// Malaaby's booking fee (what the app keeps).
+  double get appFee => _appFee ?? (depositAmount - venueShare);
 
   BookingModel copyWith({
     BookingStatus? status,
@@ -150,6 +169,8 @@ class BookingModel {
       totalPrice: totalPrice,
       depositAmount: depositAmount,
       cashDueAmount: cashDueAmount,
+      appFee: _appFee,
+      venueShare: _venueShare,
       status: status ?? this.status,
       isOpenMatch: isOpenMatch ?? this.isOpenMatch,
       openMatchId: openMatchId ?? this.openMatchId,

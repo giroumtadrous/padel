@@ -5,6 +5,7 @@ import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/data/models/time_slot_model.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
 import 'package:uuid/uuid.dart';
+import 'package:padel/features/booking/domain/booking_pricing.dart';
 
 class BookingService {
   final FirebaseFirestore _db;
@@ -298,11 +299,11 @@ class BookingService {
   }
 
   /// Atomically confirms a booking by converting one or more held, consecutive
-  /// slots into a single booking. Supports loyalty discount and wallet payment.
+  /// slots into a single booking.
   ///
-  /// A flat deposit (`AppConstants.depositPerHour` per booked hour) is paid
-  /// in-app to hold the slot; the full court price (`cashDueAmount`) is
-  /// settled separately in cash at the venue. For manual transfer methods
+  /// The player pays half the court price + Malaaby's fee in the app
+  /// (`depositAmount`) and the other half in cash at the venue
+  /// (`cashDueAmount`) — see [BookingPricing]. For manual transfer methods
   /// (Vodafone Cash / Fawry / InstaPay) a screenshot of the transfer is
   /// required and the deposit sits as `pending_verification` until an admin
   /// approves/rejects it via [verifyPayment].
@@ -314,7 +315,6 @@ class BookingService {
     required String venueName,
     required String courtName,
     String paymentMethod = 'card',
-    bool applyLoyaltyDiscount = false,
     String? paymentProofUrl,
   }) async {
     final isManualMethod = AppConstants.manualPaymentMethods.contains(paymentMethod);
@@ -337,14 +337,13 @@ class BookingService {
 
     final bookingRef = _db.collection(AppConstants.bookingsCollection).doc(bookingId);
 
-    final rawTotal = slots.fold(0.0, (sum, s) => sum + s.price);
-    final finalPrice =
-        applyLoyaltyDiscount ? rawTotal * (1 - AppConstants.loyaltyDiscountPercent) : rawTotal;
+    final finalPrice = slots.fold(0.0, (sum, s) => sum + s.price);
     final durationMinutes = slots.fold(0, (sum, s) => sum + s.durationMinutes);
-    final halfPrice = finalPrice / 2.0;
-    final hourlyDeposit = AppConstants.depositPerHour * (durationMinutes / 60.0);
-    final depositAmount = halfPrice + hourlyDeposit;
-    final cashDueAmount = finalPrice - halfPrice;
+    final pricing = BookingPricing.calculate(
+      courtPrice: finalPrice,
+      durationMinutes: durationMinutes,
+    );
+    final depositAmount = pricing.payOnline;
 
     final booking = BookingModel(
       id: bookingId,
@@ -360,7 +359,9 @@ class BookingService {
       durationMinutes: durationMinutes,
       totalPrice: finalPrice,
       depositAmount: depositAmount,
-      cashDueAmount: cashDueAmount,
+      cashDueAmount: pricing.cashAtVenue,
+      appFee: pricing.appFee,
+      venueShare: pricing.venueShare,
       paymentMethod: paymentMethod,
       paymentStatus: isManualMethod ? AppConstants.paymentPending : AppConstants.paymentPaid,
       paymentProofUrl: paymentProofUrl,
@@ -524,28 +525,42 @@ class BookingService {
     });
   }
 
-  Future<void> cancelBooking(String bookingId) async {
+  /// Cancels [bookingId] and frees its slots. Returns the amount refunded
+  /// to the player's wallet (0 when not eligible).
+  ///
+  /// Refund policy: cancelling 6+ hours before the game refunds what the
+  /// player paid in the app except Malaaby's booking fee — i.e. the half of
+  /// the court price ([BookingModel.venueShare]). Deposits that were never
+  /// confirmed as received (pending / rejected) are not refunded.
+  Future<double> cancelBooking(String bookingId) async {
     final bookingRef = _db.collection(AppConstants.bookingsCollection).doc(bookingId);
 
-    await _db.runTransaction((tx) async {
+    return _db.runTransaction<double>((tx) async {
+      // Firestore transactions require all reads before any writes.
       final snap = await tx.get(bookingRef);
       if (!snap.exists) throw Exception('Booking not found');
 
       final booking = BookingModel.fromJson(snap.data()!);
-      final now = DateTime.now();
-      final hoursUntilBooking = booking.startTime.difference(now).inHours;
-      
-      // Check if cancellation is 6 or more hours before booking time
-      final isEligibleForRefund = hoursUntilBooking >= 6;
-      double refundAmount = 0.0;
-      
-      if (isEligibleForRefund) {
-        // Refund = total price - deposit (deposit is non-refundable)
-        refundAmount = booking.totalPrice - booking.depositAmount;
+      if (booking.status == BookingStatus.cancelled) {
+        throw Exception('This booking is already cancelled.');
       }
+      final hoursUntilBooking = booking.startTime.difference(DateTime.now()).inHours;
+      final refundAmount = hoursUntilBooking >= 6 &&
+              booking.paymentStatus == AppConstants.paymentPaid
+          ? booking.venueShare.clamp(0.0, booking.depositAmount).toDouble()
+          : 0.0;
 
-      final slotRefs = booking.slotIds
-          .map((slotId) => _db
+      final userRef = _db.collection(AppConstants.usersCollection).doc(booking.userId);
+      final userSnap = refundAmount > 0 ? await tx.get(userRef) : null;
+
+      tx.update(bookingRef, {
+        'status': AppConstants.bookingCancelled,
+        'cancelledAt': Timestamp.fromDate(DateTime.now()),
+      });
+
+      for (final slotId in booking.slotIds) {
+        tx.update(
+          _db
               .collection(AppConstants.venuesCollection)
               .doc(booking.venueId)
               .collection(AppConstants.courtsSubcollection)
@@ -553,33 +568,16 @@ class BookingService {
               .collection(AppConstants.slotsSubcollection)
               .doc(booking.date)
               .collection('times')
-              .doc(slotId))
-          .toList();
-
-      tx.update(bookingRef, {
-        'status': AppConstants.bookingCancelled,
-        'cancelledAt': Timestamp.fromDate(DateTime.now()),
-      });
-
-      for (final slotRef in slotRefs) {
-        tx.update(slotRef, {
-          'status': AppConstants.statusAvailable,
-          'bookingId': null,
-        });
+              .doc(slotId),
+          {'status': AppConstants.statusAvailable, 'bookingId': null},
+        );
       }
-      
-      // Add refund to user's wallet if eligible
-      if (refundAmount > 0) {
-        final userRef = _db.collection(AppConstants.usersCollection).doc(booking.userId);
-        final userSnap = await tx.get(userRef);
-        
-        if (userSnap.exists) {
-          final currentBalance = (userSnap.data()?['walletBalance'] as num?)?.toDouble() ?? 0.0;
-          tx.update(userRef, {
-            'walletBalance': currentBalance + refundAmount,
-          });
-        }
+
+      if (refundAmount > 0 && userSnap != null && userSnap.exists) {
+        tx.update(userRef, {'walletBalance': FieldValue.increment(refundAmount)});
+        return refundAmount;
       }
+      return 0.0;
     });
   }
 

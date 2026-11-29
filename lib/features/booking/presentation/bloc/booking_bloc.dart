@@ -84,7 +84,6 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
         venueName: event.venueName,
         courtName: event.courtName,
         paymentMethod: event.paymentMethod,
-        applyLoyaltyDiscount: event.useLoyaltyDiscount,
         paymentProofUrl: event.paymentProofUrl,
       );
       emit(BookingSuccess(booking));
@@ -95,20 +94,10 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
 
   Future<void> _onCancelBooking(CancelBooking event, Emitter<BookingState> emit) async {
     try {
-      await _bookingService.cancelBooking(event.bookingId);
-      
-      // Calculate refund based on cancellation time
-      final now = DateTime.now();
-      final hoursUntilBooking = event.bookingTime.difference(now).inHours;
-      final isEligibleForRefund = hoursUntilBooking >= 6;
-      final refundAmount = isEligibleForRefund 
-          ? event.totalPrice - event.depositAmount 
-          : 0.0;
-      
-      // Emit success state for UI feedback
+      final refundAmount = await _bookingService.cancelBooking(event.bookingId);
       emit(CancellationSuccess(
         refundAmount: refundAmount,
-        wasRefunded: isEligibleForRefund,
+        wasRefunded: refundAmount > 0,
       ));
     } catch (e) {
       emit(BookingError(friendlyError(e)));

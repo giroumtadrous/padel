@@ -7,6 +7,7 @@ import 'package:padel/features/admin/presentation/screens/manage_courts_screen.d
 import 'package:padel/features/admin/presentation/screens/payment_verification_screen.dart';
 import 'package:padel/features/admin/presentation/screens/revenue_screen.dart';
 import 'package:padel/features/admin/presentation/screens/user_profile_view_screen.dart';
+import 'package:padel/features/finance/presentation/screens/venue_statement_screen.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/auth/presentation/screens/login_screen.dart';
@@ -163,7 +164,6 @@ class AppRouter {
             return CardPaymentScreen(
               venueName: extra['venueName'] as String? ?? '',
               courtName: extra['courtName'] as String? ?? '',
-              useLoyaltyDiscount: extra['useLoyaltyDiscount'] as bool? ?? false,
             );
           },
         ),
@@ -300,6 +300,12 @@ class AppRouter {
                       path: 'reviews',
                       builder: (_, state) => VenueReviewsScreen(
                         venueId: state.uri.queryParameters['venueId'] ?? '',
+                      ),
+                    ),
+                    GoRoute(
+                      path: 'finance/venue/:venueId',
+                      builder: (_, state) => VenueStatementScreen(
+                        venueId: state.pathParameters['venueId']!,
                       ),
                     ),
                     GoRoute(
