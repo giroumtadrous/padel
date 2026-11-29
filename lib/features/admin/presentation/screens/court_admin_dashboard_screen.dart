@@ -15,6 +15,7 @@ import 'package:padel/features/finance/presentation/screens/owner_earnings_view.
 import 'package:padel/features/venues/data/models/court_model.dart';
 import 'package:padel/features/venues/data/models/venue_model.dart';
 import 'package:padel/core/widgets/notification_bell.dart';
+import 'package:padel/features/admin/presentation/widgets/venue_booking_sheet.dart';
 
 /// Scoped venue-owner dashboard. Owners can inspect every assigned court and
 /// block or unblock maintenance slots, but cannot edit venue configuration.
@@ -204,6 +205,7 @@ class _DashboardBody extends StatelessWidget {
           const SizedBox(height: 20),
           StreamBuilder<Map<String, dynamic>>(
             stream: adminService.getCourtDailyStatsStream(
+              managed.venueId,
               court.id,
               selectedDate,
             ),
@@ -368,8 +370,7 @@ class _BookingRow extends StatelessWidget {
         color: Colors.transparent,
         child: InkWell(
           borderRadius: BorderRadius.circular(10),
-          onTap: () =>
-              context.push('/admin/user/${booking.userId}?venueId=$venueId'),
+          onTap: () => showVenueBookingSheet(context, booking, venueId: venueId),
           child: FutureBuilder<UserModel?>(
             future: adminService.getUserProfile(booking.userId),
             builder: (context, snap) {

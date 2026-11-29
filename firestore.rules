@@ -28,6 +28,18 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.managedVenueIds;
     }
 
+    // A venue owner / court admin marking the player as arrived. Nothing
+    // else on the booking can change, and cancelled bookings can't be
+    // checked in.
+    function isVenueCheckIn() {
+      return (isVenueOwnerFor(resource.data.venueId) ||
+              isCourtAdminFor(resource.data.venueId, resource.data.courtId)) &&
+        resource.data.status != 'cancelled' &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['checkedInAt', 'checkedInBy']) &&
+        request.resource.data.checkedInBy == request.auth.uid &&
+        request.resource.data.checkedInAt == request.time;
+    }
+
     // ── Users ────────────────────────────────────────────────────────────────
     match /users/{userId} {
       allow read:   if request.auth != null;
@@ -80,8 +92,10 @@ service cloud.firestore {
                        request.resource.data.userId == request.auth.uid;
       // Only the player and Malaaby admins change bookings — payment
       // review (approve / reject) is done by Malaaby, not venue owners.
+      // The venue may only check the player in (when they arrive).
       allow update: if request.auth != null &&
-                       (resource.data.userId == request.auth.uid || isAdmin());
+                       (resource.data.userId == request.auth.uid || isAdmin() ||
+                        isVenueCheckIn());
       allow delete: if false;
     }
 

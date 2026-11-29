@@ -130,3 +130,27 @@ test('court admin can still see (read-only) pending bookings on their court', ()
   assertSucceeds(pendingQ(dbAs('courtAdmin'), where('venueId', '==', 'v1'), where('courtId', '==', 'c1'))));
 test('venue owner cannot list every pending deposit', () => assertFails(pendingQ(dbAs('owner'))));
 test('player cannot list pending deposits', () => assertFails(pendingQ(dbAs('player'), where('venueId', '==', 'v1'))));
+
+// ── Venue owner's day schedule (AdminService.getCourtDailyStatsStream) ──────
+test('owner schedule query by court only is refused (the old bug)', () =>
+  assertFails(getDocs(query(collection(dbAs('owner'), 'bookings'),
+    where('courtId', '==', 'c1'), where('date', '==', '2026-12-01'), where('status', 'in', ['upcoming', 'completed'])))));
+test('owner schedule query scoped to their venue is allowed', () =>
+  assertSucceeds(getDocs(query(collection(dbAs('owner'), 'bookings'),
+    where('venueId', '==', 'v1'), where('date', '==', '2026-12-01'), where('status', 'in', ['upcoming', 'completed'])))));
+
+// ── Venue check-in (BookingService.checkIn) ────────────────────────────────
+const checkIn = (uid, id = 'b1', extra = {}) =>
+  updateDoc(doc(dbAs(uid), 'bookings', id), { checkedInAt: serverTimestamp(), checkedInBy: uid, ...extra });
+
+test('venue owner can check a player in', () => assertSucceeds(checkIn('owner')));
+test('court admin can check a player in on their court', () => assertSucceeds(checkIn('courtAdmin')));
+test('owner of another venue cannot check in', () => assertFails(checkIn('otherOwner')));
+test('stranger cannot check in', () => assertFails(checkIn('stranger')));
+test('owner cannot change anything else while checking in', () => assertFails(checkIn('owner', 'b1', { paymentStatus: 'paid' })));
+test('owner cannot check in on behalf of someone else', () =>
+  assertFails(updateDoc(doc(dbAs('owner'), 'bookings/b1'), { checkedInAt: serverTimestamp(), checkedInBy: 'boss' })));
+test('cancelled bookings cannot be checked in', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'bookings/gone'), { ...pending, status: 'cancelled' }));
+  await assertFails(checkIn('owner', 'gone'));
+});

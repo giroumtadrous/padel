@@ -19,6 +19,7 @@ import 'package:padel/features/matches/data/models/open_match_model.dart';
 import 'package:padel/features/matches/presentation/bloc/matches_bloc.dart';
 import 'package:padel/features/matches/presentation/bloc/matches_event.dart';
 import 'package:padel/features/booking/domain/booking_pricing.dart';
+import 'package:padel/core/widgets/round_icon_button.dart';
 
 class BookingConfirmScreen extends StatefulWidget {
   final String venueName;
@@ -521,10 +522,12 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                 Positioned(
                   top: 6,
                   right: 6,
-                  child: IconButton.filled(
-                    style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                  child: RoundIconButton(
+                    icon: Icons.close,
+                    iconSize: 16,
+                    tooltip: 'Remove screenshot',
+                    background: Colors.black54,
                     onPressed: _uploadingProof ? null : () => setState(() => _proofImage = null),
-                    icon: const Icon(Icons.close, size: 16, color: Colors.white),
                   ),
                 ),
                 Positioned(

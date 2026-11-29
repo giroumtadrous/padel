@@ -1,6 +1,5 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
-import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/features/admin/presentation/bloc/admin_bloc.dart';
@@ -9,6 +8,7 @@ import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/data/models/time_slot_model.dart';
 import 'package:padel/features/booking/data/services/booking_service.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
+import 'package:padel/features/admin/presentation/widgets/venue_booking_sheet.dart';
 
 /// Visual courts x hours schedule for the admin dashboard. Tapping an
 /// available slot blocks it for maintenance, tapping a blocked slot
@@ -237,11 +237,11 @@ class _CourtsHoursGridState extends State<CourtsHoursGrid> {
         final booking = _resolveBookingForSlot(court.id, slot);
         if (booking == null) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Booked slot details are not available yet.')),
+            const SnackBar(content: Text('Loading this booking… try again in a moment.')),
           );
           return;
         }
-        context.push('/admin/user/${booking.userId}?venueId=${widget.venueId}');
+        showVenueBookingSheet(context, booking, venueId: widget.venueId);
         break;
       case SlotStatus.held:
         break;

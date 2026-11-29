@@ -285,14 +285,18 @@ class AdminService {
     return VenueModel.fromJson({...snap.data()!, 'id': snap.id});
   }
 
+  /// One court's bookings for a day. Filters on venueId first: Firestore
+  /// rules only let venue owners read bookings of *their* venue, so a query
+  /// on courtId alone was refused and owners saw no booking details.
   Stream<Map<String, dynamic>> getCourtDailyStatsStream(
+    String venueId,
     String courtId,
     DateTime date,
   ) {
     final dateStr = _dateFmt.format(date);
     return _db
         .collection(AppConstants.bookingsCollection)
-        .where('courtId', isEqualTo: courtId)
+        .where('venueId', isEqualTo: venueId)
         .where('date', isEqualTo: dateStr)
         .where(
           'status',
@@ -306,6 +310,7 @@ class AdminService {
         .map((snap) {
           final bookings = snap.docs
               .map((d) => BookingModel.fromJson({...d.data(), 'id': d.id}))
+              .where((b) => b.courtId == courtId)
               .toList();
           final total = bookings.fold<double>(
             0,

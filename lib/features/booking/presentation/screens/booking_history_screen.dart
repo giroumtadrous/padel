@@ -722,9 +722,18 @@ class _BookingDetailsSheet extends StatelessWidget {
                   ),
                 ),
               ],
+              if (booking.checkedInAt != null) ...[
+                const SizedBox(height: 10),
+                _Banner(
+                  icon: Icons.how_to_reg_rounded,
+                  color: AppColors.success,
+                  text: 'Checked in at the venue at ${_timeFmt.format(booking.checkedInAt!)}',
+                ),
+              ],
               const SizedBox(height: 14),
               Center(
-                child: Text('Booking ref $ref', style: const TextStyle(fontSize: 11.5, color: AppColors.textHint)),
+                child: Text('Booking code $ref — show it at the venue if asked',
+                    style: const TextStyle(fontSize: 12, color: AppColors.textSecondary)),
               ),
               const SizedBox(height: 4),
             ],

@@ -137,6 +137,8 @@ bookings/{bookingId}
 ├── paymentStatus  : 'pending_verification' | 'paid' | 'rejected'
 ├── paymentProofUrl: String?        — manual-transfer screenshot
 ├── reminderSent   : Boolean?       — set by the bookingReminders Cloud Function
+├── checkedInAt    : Timestamp?     — the venue confirmed the player arrived
+├── checkedInBy    : String?        — uid of the venue owner / court admin
 ├── createdAt      : Timestamp
 └── cancelledAt    : Timestamp?
 ```

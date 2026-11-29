@@ -489,6 +489,21 @@ class BookingService {
     });
   }
 
+  /// Live view of one booking (venue booking details sheet).
+  Stream<BookingModel?> bookingStream(String bookingId) {
+    return _db.collection(AppConstants.bookingsCollection).doc(bookingId).snapshots().map(
+          (d) => d.exists ? BookingModel.fromJson({...d.data()!, 'id': d.id}) : null,
+        );
+  }
+
+  /// The venue confirms the player has arrived.
+  Future<void> checkIn({required String bookingId, required String byUid}) {
+    return _db.collection(AppConstants.bookingsCollection).doc(bookingId).update({
+      'checkedInAt': FieldValue.serverTimestamp(),
+      'checkedInBy': byUid,
+    });
+  }
+
   /// Every deposit waiting for review, soonest game first. Only Malaaby
   /// admins review payments; everyone else gets an empty list.
   Stream<List<BookingModel>> pendingPaymentsFor(UserModel user) {

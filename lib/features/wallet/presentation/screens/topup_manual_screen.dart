@@ -9,6 +9,7 @@ import 'package:padel/core/services/payment_proof_storage_service.dart';
 import 'package:padel/core/widgets/app_button.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
+import 'package:padel/core/widgets/round_icon_button.dart';
 
 class TopUpManualScreen extends StatefulWidget {
   final double amount;
@@ -220,10 +221,12 @@ class _TopUpManualScreenState extends State<TopUpManualScreen> {
                           Positioned(
                             top: 6,
                             right: 6,
-                            child: IconButton.filled(
-                              style: IconButton.styleFrom(backgroundColor: Colors.black54),
+                            child: RoundIconButton(
+                              icon: Icons.close,
+                              iconSize: 16,
+                              tooltip: 'Remove screenshot',
+                              background: Colors.black54,
                               onPressed: _uploading ? null : () => setState(() => _proofImage = null),
-                              icon: const Icon(Icons.close, size: 16, color: Colors.white),
                             ),
                           ),
                           Positioned(

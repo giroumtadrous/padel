@@ -55,6 +55,9 @@ class BookingModel {
   final DateTime createdAt;
   final DateTime? cancelledAt;
 
+  /// Set by the venue when the player arrives (venue booking details).
+  final DateTime? checkedInAt;
+
   const BookingModel({
     required this.id,
     required this.userId,
@@ -80,6 +83,7 @@ class BookingModel {
     this.paymentProofUrl,
     required this.createdAt,
     this.cancelledAt,
+    this.checkedInAt,
   })  : _appFee = appFee,
         _venueShare = venueShare;
 
@@ -112,6 +116,7 @@ class BookingModel {
         cancelledAt: json['cancelledAt'] != null
             ? (json['cancelledAt'] as Timestamp).toDate()
             : null,
+        checkedInAt: (json['checkedInAt'] as Timestamp?)?.toDate(),
       );
 
   Map<String, dynamic> toJson() => {
@@ -187,6 +192,7 @@ class BookingModel {
       paymentProofUrl: paymentProofUrl,
       createdAt: createdAt,
       cancelledAt: cancelledAt ?? this.cancelledAt,
+      checkedInAt: checkedInAt,
     );
   }
 }

@@ -18,6 +18,7 @@ import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/finance/presentation/screens/admin_finance_view.dart';
 import 'package:padel/features/venues/data/models/venue_model.dart';
 import 'package:padel/core/widgets/notification_bell.dart';
+import 'package:padel/features/admin/presentation/widgets/venue_booking_sheet.dart';
 
 class AdminDashboardScreen extends StatefulWidget {
   const AdminDashboardScreen({super.key});
@@ -348,7 +349,7 @@ class _DashboardContent extends StatelessWidget {
               (b) => _AdminBookingRow(
                 booking: b,
                 timeFmt: _timeFmt,
-                onTap: () => onUserTap(b.userId),
+                onTap: () => showVenueBookingSheet(context, b, venueId: state.venue.id),
               ),
             ),
         ],
