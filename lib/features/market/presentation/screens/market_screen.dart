@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_error_view.dart';
+import 'package:padel/core/widgets/sign_in_prompt.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/market/data/models/market_item_model.dart';
@@ -20,62 +21,72 @@ class _MarketScreenState extends State<MarketScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<MarketBloc>().add(const LoadMarketItems());
+    // Guests see a sign-in prompt instead (these reads need an account).
+    if (context.read<AuthBloc>().state is AuthAuthenticated) _load();
   }
+
+  void _load() => context.read<MarketBloc>().add(const LoadMarketItems());
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Market')),
-      body: BlocListener<MarketBloc, MarketState>(
-        listener: (context, state) {
-          if (state is MarketError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
-            );
-          }
-          if (state is MarketItemBought) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Purchase successful!')),
-            );
-          }
-        },
-        child: BlocBuilder<MarketBloc, MarketState>(
-          builder: (context, state) {
-            if (state is MarketLoading) {
-              return const Padding(
-                padding: EdgeInsets.all(20),
-                child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
-              );
-            }
+      body: RequiresSignIn(
+        icon: Icons.storefront_outlined,
+        title: 'Sign in to visit the market',
+        message: 'Buy and sell padel gear with other players.',
+        onSignedIn: _load,
+        child: BlocListener<MarketBloc, MarketState>(
+          listenWhen: (prev, curr) => curr is! MarketError || prev is! MarketLoading,
+          listener: (context, state) {
             if (state is MarketError) {
-              return AppErrorView(
-                message: state.message,
-                onRetry: () => context.read<MarketBloc>().add(const LoadMarketItems()),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
               );
             }
-            if (state is MarketLoaded) {
-              if (state.items.isEmpty) {
-                return const AppEmptyView(
-                  title: 'No items for sale',
-                  subtitle: 'Padel gear listed by the community will show up here.',
-                  icon: Icons.storefront_outlined,
+            if (state is MarketItemBought) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('Purchase successful!')),
+              );
+            }
+          },
+          child: BlocBuilder<MarketBloc, MarketState>(
+            builder: (context, state) {
+              if (state is MarketLoading) {
+                return const Padding(
+                  padding: EdgeInsets.all(20),
+                  child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
                 );
               }
-              return GridView.builder(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
-                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: 2,
-                  crossAxisSpacing: 14,
-                  mainAxisSpacing: 14,
-                  childAspectRatio: 0.78,
-                ),
-                itemCount: state.items.length,
-                itemBuilder: (_, i) => _MarketItemCard(item: state.items[i]),
-              );
-            }
-            return const SizedBox.shrink();
-          },
+              if (state is MarketError) {
+                return AppErrorView(
+                  message: state.message,
+                  onRetry: () => context.read<MarketBloc>().add(const LoadMarketItems()),
+                );
+              }
+              if (state is MarketLoaded) {
+                if (state.items.isEmpty) {
+                  return const AppEmptyView(
+                    title: 'No items for sale',
+                    subtitle: 'Padel gear listed by the community will show up here.',
+                    icon: Icons.storefront_outlined,
+                  );
+                }
+                return GridView.builder(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 2,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
+                    childAspectRatio: 0.78,
+                  ),
+                  itemCount: state.items.length,
+                  itemBuilder: (_, i) => _MarketItemCard(item: state.items[i]),
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
         ),
       ),
     );

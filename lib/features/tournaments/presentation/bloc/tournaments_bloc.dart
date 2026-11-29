@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:padel/features/tournaments/data/services/tournament_service.dart';
 import 'tournaments_event.dart';
 import 'tournaments_state.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class TournamentsBloc extends Bloc<TournamentsEvent, TournamentsState> {
   final TournamentService _tournamentService;
@@ -20,7 +21,7 @@ class TournamentsBloc extends Bloc<TournamentsEvent, TournamentsState> {
     await emit.onEach(
       _tournamentService.getTournamentsStream(),
       onData: (tournaments) => emit(TournamentsLoaded(tournaments)),
-      onError: (e, _) => emit(TournamentsError(e.toString())),
+      onError: (e, _) => emit(isSignedOutError(e) ? const TournamentsInitial() : TournamentsError(friendlyError(e))),
     );
   }
 
@@ -32,7 +33,7 @@ class TournamentsBloc extends Bloc<TournamentsEvent, TournamentsState> {
       emit(TournamentJoined(event.tournamentId));
       if (current is TournamentsLoaded) emit(current);
     } catch (e) {
-      emit(TournamentsError(e.toString()));
+      emit(TournamentsError(friendlyError(e)));
       if (current is TournamentsLoaded) emit(current);
     }
   }
@@ -43,7 +44,7 @@ class TournamentsBloc extends Bloc<TournamentsEvent, TournamentsState> {
       final id = await _tournamentService.createTournament(event.tournament);
       emit(TournamentCreated(id));
     } catch (e) {
-      emit(TournamentsError(e.toString()));
+      emit(TournamentsError(friendlyError(e)));
     }
   }
 
@@ -51,7 +52,7 @@ class TournamentsBloc extends Bloc<TournamentsEvent, TournamentsState> {
     try {
       await _tournamentService.cancelTournament(event.tournamentId, event.adminId);
     } catch (e) {
-      emit(TournamentsError(e.toString()));
+      emit(TournamentsError(friendlyError(e)));
     }
   }
 }

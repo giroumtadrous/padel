@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:padel/features/venues/data/services/venue_service.dart';
 import 'venues_event.dart';
 import 'venues_state.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class VenuesBloc extends Bloc<VenuesEvent, VenuesState> {
   final VenueService _venueService;
@@ -20,7 +21,7 @@ class VenuesBloc extends Bloc<VenuesEvent, VenuesState> {
     await emit.onEach(
       _venueService.getVenuesStream(),
       onData: (venues) => emit(VenuesLoaded(venues: venues)),
-      onError: (e, _) => emit(VenuesError(e.toString())),
+      onError: (e, _) => emit(isSignedOutError(e) ? const VenuesInitial() : VenuesError(friendlyError(e))),
     );
   }
 
@@ -51,10 +52,10 @@ class VenuesBloc extends Bloc<VenuesEvent, VenuesState> {
       await emit.onEach(
         _venueService.getCourtsStream(event.venueId),
         onData: (courts) => emit(VenueDetailLoaded(venue: venue, courts: courts)),
-        onError: (e, _) => emit(VenuesError(e.toString())),
+        onError: (e, _) => emit(isSignedOutError(e) ? const VenuesInitial() : VenuesError(friendlyError(e))),
       );
     } catch (e) {
-      emit(VenuesError(e.toString()));
+      emit(VenuesError(friendlyError(e)));
     }
   }
 }

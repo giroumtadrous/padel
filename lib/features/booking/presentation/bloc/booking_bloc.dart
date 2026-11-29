@@ -4,6 +4,7 @@ import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/booking/data/services/booking_service.dart';
 import 'booking_event.dart';
 import 'booking_state.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class BookingBloc extends Bloc<BookingEvent, BookingState> {
   final BookingService _bookingService;
@@ -88,7 +89,7 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
       );
       emit(BookingSuccess(booking));
     } catch (e) {
-      emit(BookingError(e.toString()));
+      emit(BookingError(friendlyError(e)));
     }
   }
 
@@ -110,7 +111,7 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
         wasRefunded: isEligibleForRefund,
       ));
     } catch (e) {
-      emit(BookingError(e.toString()));
+      emit(BookingError(friendlyError(e)));
     }
   }
 
@@ -131,7 +132,7 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
             .toList();
         emit(BookingHistoryLoaded(upcoming: upcoming, past: past));
       },
-      onError: (e, _) => emit(BookingError(e.toString())),
+      onError: (e, _) => emit(isSignedOutError(e) ? const BookingInitial() : BookingError(friendlyError(e))),
     );
   }
 

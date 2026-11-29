@@ -4,6 +4,7 @@ import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/venues/data/services/venue_service.dart';
 import 'admin_event.dart';
 import 'admin_state.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class AdminBloc extends Bloc<AdminEvent, AdminState> {
   final AdminService _adminService;
@@ -44,10 +45,10 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
             selectedDate: event.date,
           ),
         ),
-        onError: (e, _) => emit(AdminError(e.toString())),
+        onError: (e, _) => emit(isSignedOutError(e) ? const AdminInitial() : AdminError(friendlyError(e))),
       );
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 
@@ -62,7 +63,7 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
       );
       emit(const AdminActionSuccess('Slot blocked for maintenance'));
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 
@@ -79,7 +80,7 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
       );
       emit(const AdminActionSuccess('Slot unblocked'));
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 
@@ -99,7 +100,7 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
         ),
       );
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 
@@ -111,7 +112,7 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
       await _venueService.updateCourt(event.venueId, event.court);
       emit(const AdminActionSuccess('Court updated'));
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 
@@ -126,7 +127,7 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
       );
       emit(AdminActionSuccess('${event.adminPhone} assigned to this venue'));
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 
@@ -141,7 +142,7 @@ class AdminBloc extends Bloc<AdminEvent, AdminState> {
       );
       emit(AdminActionSuccess('${event.adminPhone} removed from venue'));
     } catch (e) {
-      emit(AdminError(e.toString()));
+      emit(AdminError(friendlyError(e)));
     }
   }
 }

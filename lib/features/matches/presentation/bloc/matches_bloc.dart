@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:padel/features/matches/data/services/matchmaking_service.dart';
 import 'matches_event.dart';
 import 'matches_state.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
   final MatchmakingService _matchmakingService;
@@ -29,7 +30,7 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
         filterMinSkill: event.filterMinSkill,
         filterMaxSkill: event.filterMaxSkill,
       )),
-      onError: (e, _) => emit(MatchesError(e.toString())),
+      onError: (e, _) => emit(isSignedOutError(e) ? const MatchesInitial() : MatchesError(friendlyError(e))),
     );
   }
 
@@ -41,7 +42,7 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
       emit(MatchJoined(event.matchId));
       if (current is MatchesLoaded) emit(current);
     } catch (e) {
-      emit(MatchesError(e.toString()));
+      emit(MatchesError(friendlyError(e)));
       if (current is MatchesLoaded) emit(current);
     }
   }
@@ -52,7 +53,7 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
       await _matchmakingService.leaveMatch(event.matchId, event.userId);
       if (current is MatchesLoaded) emit(current);
     } catch (e) {
-      emit(MatchesError(e.toString()));
+      emit(MatchesError(friendlyError(e)));
     }
   }
 
@@ -62,7 +63,7 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
       final id = await _matchmakingService.createOpenMatch(event.match);
       emit(MatchCreated(id));
     } catch (e) {
-      emit(MatchesError(e.toString()));
+      emit(MatchesError(friendlyError(e)));
     }
   }
 
@@ -70,7 +71,7 @@ class MatchesBloc extends Bloc<MatchesEvent, MatchesState> {
     try {
       await _matchmakingService.cancelMatch(event.matchId, event.organizerId);
     } catch (e) {
-      emit(MatchesError(e.toString()));
+      emit(MatchesError(friendlyError(e)));
     }
   }
 

@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_error_view.dart';
+import 'package:padel/core/widgets/sign_in_prompt.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
@@ -22,52 +23,62 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
   @override
   void initState() {
     super.initState();
-    context.read<TournamentsBloc>().add(const LoadTournaments());
+    // Guests see a sign-in prompt instead (these reads need an account).
+    if (context.read<AuthBloc>().state is AuthAuthenticated) _load();
   }
+
+  void _load() => context.read<TournamentsBloc>().add(const LoadTournaments());
 
   @override
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(title: const Text('Tournaments')),
-      body: BlocListener<TournamentsBloc, TournamentsState>(
-        listener: (context, state) {
-          if (state is TournamentsError) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
-            );
-          }
-          if (state is TournamentJoined) {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('You\'re in! See you on the court.')),
-            );
-          }
-        },
-        child: BlocBuilder<TournamentsBloc, TournamentsState>(
-          builder: (context, state) {
-            if (state is TournamentsLoading) return const ShimmerList(itemCount: 3, itemHeight: 170);
+      body: RequiresSignIn(
+        icon: Icons.emoji_events_outlined,
+        title: 'Sign in to see tournaments',
+        message: 'Join upcoming padel tournaments and track the ones you signed up for.',
+        onSignedIn: _load,
+        child: BlocListener<TournamentsBloc, TournamentsState>(
+          listenWhen: (prev, curr) => curr is! TournamentsError || prev is! TournamentsLoading,
+          listener: (context, state) {
             if (state is TournamentsError) {
-              return AppErrorView(
-                message: state.message,
-                onRetry: () => context.read<TournamentsBloc>().add(const LoadTournaments()),
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.message), backgroundColor: AppColors.error),
               );
             }
-            if (state is TournamentsLoaded) {
-              if (state.tournaments.isEmpty) {
-                return const AppEmptyView(
-                  title: 'No tournaments yet',
-                  subtitle: 'Check back soon for upcoming padel tournaments!',
-                  icon: Icons.emoji_events_outlined,
+            if (state is TournamentJoined) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(content: Text('You\'re in! See you on the court.')),
+              );
+            }
+          },
+          child: BlocBuilder<TournamentsBloc, TournamentsState>(
+            builder: (context, state) {
+              if (state is TournamentsLoading) return const ShimmerList(itemCount: 3, itemHeight: 170);
+              if (state is TournamentsError) {
+                return AppErrorView(
+                  message: state.message,
+                  onRetry: () => context.read<TournamentsBloc>().add(const LoadTournaments()),
                 );
               }
-              return ListView.separated(
-                padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
-                itemCount: state.tournaments.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 14),
-                itemBuilder: (_, i) => _TournamentCard(tournament: state.tournaments[i]),
-              );
-            }
-            return const SizedBox.shrink();
-          },
+              if (state is TournamentsLoaded) {
+                if (state.tournaments.isEmpty) {
+                  return const AppEmptyView(
+                    title: 'No tournaments yet',
+                    subtitle: 'Check back soon for upcoming padel tournaments!',
+                    icon: Icons.emoji_events_outlined,
+                  );
+                }
+                return ListView.separated(
+                  padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
+                  itemCount: state.tournaments.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 14),
+                  itemBuilder: (_, i) => _TournamentCard(tournament: state.tournaments[i]),
+                );
+              }
+              return const SizedBox.shrink();
+            },
+          ),
         ),
       ),
     );

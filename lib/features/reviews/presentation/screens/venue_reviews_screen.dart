@@ -7,6 +7,7 @@ import 'package:padel/core/widgets/app_error_view.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/reviews/data/models/review_model.dart';
 import 'package:padel/features/reviews/data/services/review_service.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 /// Admin-facing view of everything players have said about this venue after
 /// their sessions — reviews are submitted from BookingHistoryScreen's "Rate"
@@ -27,7 +28,8 @@ class VenueReviewsScreen extends StatelessWidget {
         stream: context.read<ReviewService>().getVenueReviews(venueId),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return AppErrorView(message: snapshot.error.toString());
+            if (isSignedOutError(snapshot.error!)) return const SizedBox.shrink();
+            return AppErrorView(message: friendlyError(snapshot.error!));
           }
           if (!snapshot.hasData) {
             return const AppLoadingSpinner();

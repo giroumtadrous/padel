@@ -7,6 +7,7 @@ import 'package:padel/core/widgets/app_error_view.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/skill_requests/data/models/skill_request_model.dart';
 import 'package:padel/features/skill_requests/data/services/skill_request_service.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class SkillRequestsScreen extends StatelessWidget {
   const SkillRequestsScreen({super.key});
@@ -23,7 +24,8 @@ class SkillRequestsScreen extends StatelessWidget {
         stream: context.read<SkillRequestService>().getPendingRequestsStream(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
-            return AppErrorView(message: snapshot.error.toString());
+            if (isSignedOutError(snapshot.error!)) return const SizedBox.shrink();
+            return AppErrorView(message: friendlyError(snapshot.error!));
           }
           if (!snapshot.hasData) {
             return const AppLoadingSpinner();

@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:padel/features/market/data/services/market_service.dart';
 import 'market_event.dart';
 import 'market_state.dart';
+import 'package:padel/core/errors/friendly_error.dart';
 
 class MarketBloc extends Bloc<MarketEvent, MarketState> {
   final MarketService _marketService;
@@ -20,7 +21,7 @@ class MarketBloc extends Bloc<MarketEvent, MarketState> {
     await emit.onEach(
       _marketService.getMarketItemsStream(),
       onData: (items) => emit(MarketLoaded(items)),
-      onError: (e, _) => emit(MarketError(e.toString())),
+      onError: (e, _) => emit(isSignedOutError(e) ? const MarketInitial() : MarketError(friendlyError(e))),
     );
   }
 
@@ -32,7 +33,7 @@ class MarketBloc extends Bloc<MarketEvent, MarketState> {
       emit(MarketItemBought(event.itemId));
       if (current is MarketLoaded) emit(current);
     } catch (e) {
-      emit(MarketError(e.toString()));
+      emit(MarketError(friendlyError(e)));
       if (current is MarketLoaded) emit(current);
     }
   }
@@ -43,7 +44,7 @@ class MarketBloc extends Bloc<MarketEvent, MarketState> {
       final id = await _marketService.createMarketItem(event.item);
       emit(MarketItemCreated(id));
     } catch (e) {
-      emit(MarketError(e.toString()));
+      emit(MarketError(friendlyError(e)));
     }
   }
 
@@ -51,7 +52,7 @@ class MarketBloc extends Bloc<MarketEvent, MarketState> {
     try {
       await _marketService.removeMarketItem(event.itemId, event.sellerId);
     } catch (e) {
-      emit(MarketError(e.toString()));
+      emit(MarketError(friendlyError(e)));
     }
   }
 }
