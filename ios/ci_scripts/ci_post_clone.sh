@@ -11,6 +11,17 @@ flutter doctor
 flutter pub get
 flutter precache --ios
 
+# App Store Connect rejects an upload whose build number was already used
+# for this version, so give every Xcode Cloud build a new, higher number:
+# pubspec's build number + Xcode Cloud's own run counter ($CI_BUILD_NUMBER).
+# The version name (e.g. 1.0.3) still comes from pubspec.yaml.
+BUILD_NAME=$(grep '^version:' pubspec.yaml | sed -E 's/version: *([^+]*).*/\1/')
+PUBSPEC_BUILD=$(grep '^version:' pubspec.yaml | sed -E 's/.*\+([0-9]+).*/\1/')
+BUILD_NUMBER=$((PUBSPEC_BUILD + ${CI_BUILD_NUMBER:-0}))
+echo "Building $BUILD_NAME ($BUILD_NUMBER)"
+flutter build ios --config-only --release --no-codesign \
+  --build-name="$BUILD_NAME" --build-number="$BUILD_NUMBER"
+
 cd ios
 
 gem install xcodeproj --user-install
