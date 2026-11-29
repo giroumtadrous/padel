@@ -26,7 +26,6 @@ class VenuesListScreen extends StatefulWidget {
 class _VenuesListScreenState extends State<VenuesListScreen> {
   final _searchCtrl = TextEditingController();
   final _locationService = LocationService();
-  final Set<VenueFilter> _filters = {};
   bool _sortByDistance = false;
   bool _locatingForSort = false;
   double? _userLat;
@@ -79,16 +78,6 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
     return _locationService.distanceKm(_userLat!, _userLng!, v.latitude, v.longitude);
   }
 
-  void _toggleFilter(VenueFilter f) {
-    setState(() => _filters.contains(f) ? _filters.remove(f) : _filters.add(f));
-  }
-
-  void _clearAll() {
-    _searchCtrl.clear();
-    context.read<VenuesBloc>().add(const SearchVenues(''));
-    setState(_filters.clear);
-  }
-
   @override
   Widget build(BuildContext context) {
     return Scaffold(
@@ -107,7 +96,7 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                   );
                 }
                 if (state is VenuesLoaded) {
-                  var venues = applyVenueFilters(state.filtered, _filters);
+                  final venues = List<VenueModel>.from(state.filtered);
                   if (_sortByDistance && _userLat != null && _userLng != null) {
                     venues.sort((a, b) {
                       final da = _distanceTo(a) ?? double.infinity;
@@ -276,13 +265,11 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
   }
 
   Widget _buildBody(BuildContext context, List<VenueModel> venues) {
-    final hasActiveFilters = _filters.isNotEmpty || _searchCtrl.text.isNotEmpty;
     return ListView(
       padding: EdgeInsets.fromLTRB(0, 0, 0, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
-        VenueFilterBar(selected: _filters, onToggle: _toggleFilter),
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
           child: Row(
             children: [
               Text(
@@ -298,16 +285,6 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
                 const Text('· nearest first',
                     style: TextStyle(fontSize: 13, color: AppColors.textSecondary)),
               ],
-              const Spacer(),
-              if (hasActiveFilters)
-                TextButton(
-                  onPressed: _clearAll,
-                  style: TextButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(horizontal: 8),
-                    minimumSize: const Size(0, 32),
-                  ),
-                  child: const Text('Clear all'),
-                ),
             ],
           ),
         ),
@@ -316,7 +293,7 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
             padding: EdgeInsets.only(top: 40),
             child: AppEmptyView(
               title: 'No venues found',
-              subtitle: 'Try a different search or remove some filters',
+              subtitle: 'Try a different search term',
               icon: Icons.search_off_rounded,
             ),
           )
