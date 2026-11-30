@@ -44,7 +44,7 @@ class _RevenueScreenState extends State<RevenueScreen> {
           final bookings = data['bookings'] as List<BookingModel>;
 
           return SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+            padding: EdgeInsets.fromLTRB(20, 20, 20, 20 + MediaQuery.paddingOf(context).bottom),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [

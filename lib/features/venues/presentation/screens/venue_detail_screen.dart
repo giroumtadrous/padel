@@ -18,6 +18,8 @@ import 'package:padel/features/venues/data/models/venue_model.dart';
 import 'package:padel/features/venues/presentation/bloc/venues_bloc.dart';
 import 'package:padel/features/venues/presentation/bloc/venues_event.dart';
 import 'package:padel/features/venues/presentation/bloc/venues_state.dart';
+import 'package:padel/core/widgets/liquid_glass.dart';
+import 'package:padel/features/venues/presentation/widgets/venue_filters.dart';
 
 class VenueDetailScreen extends StatefulWidget {
   final String venueId;
@@ -96,117 +98,13 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
     _loadGridIfNeeded(venue, courts);
     return Scaffold(
       backgroundColor: AppColors.background,
-      body: Column(
-        children: [
-          // Navy hero header
-          _buildHero(context, venue),
-          // Scrollable content
-          Expanded(
-            child: SingleChildScrollView(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  // Venue name + location
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          venue.name,
-                          style: const TextStyle(
-                            fontSize: 15,
-                            fontWeight: FontWeight.w700,
-                            color: AppColors.textPrimary,
-                          ),
-                        ),
-                        const SizedBox(height: 4),
-                        InkWell(
-                          onTap: () async {
-                            final query = '${venue.address}, ${venue.city}';
-                            final storedMapsUrl = venue.googleMapsUrl?.trim();
-                            final googleMapsUrl =
-                                storedMapsUrl != null &&
-                                    storedMapsUrl.isNotEmpty
-                                ? Uri.parse(storedMapsUrl)
-                                : Uri.parse(
-                                    'https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}',
-                                  );
-                            final fallbackUrl = Uri.parse(
-                              'https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}',
-                            );
-
-                            try {
-                              if (venue.latitude != 0.0 &&
-                                  venue.longitude != 0.0) {
-                                if (await canLaunchUrl(googleMapsUrl)) {
-                                  await launchUrl(
-                                    googleMapsUrl,
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                } else {
-                                  await launchUrl(
-                                    fallbackUrl,
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                }
-                              } else {
-                                if (await canLaunchUrl(fallbackUrl)) {
-                                  await launchUrl(
-                                    fallbackUrl,
-                                    mode: LaunchMode.externalApplication,
-                                  );
-                                }
-                              }
-                            } catch (_) {
-                              if (await canLaunchUrl(fallbackUrl)) {
-                                await launchUrl(fallbackUrl);
-                              }
-                            }
-                          },
-                          borderRadius: BorderRadius.circular(4),
-                          child: Padding(
-                            padding: const EdgeInsets.symmetric(vertical: 4),
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.location_on_outlined,
-                                  size: 13,
-                                  color: AppColors.secondary,
-                                ),
-                                const SizedBox(width: 3),
-                                Expanded(
-                                  child: Text(
-                                    '${venue.address}, ${venue.city}',
-                                    style: const TextStyle(
-                                      fontSize: 12,
-                                      color: AppColors.secondary,
-                                      decoration: TextDecoration.underline,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-
-                  // 3 stat boxes
-                  _buildStatBoxes(courts),
-
-                  // Date strip
-                  _buildDateStrip(venue, courts),
-
-                  // Courts x time grid
-                  _buildCourtsTimeGrid(venue, courts),
-
-                  const SizedBox(height: 100), // space for bottom button
-                ],
-              ),
-            ),
-          ),
+      body: CustomScrollView(
+        slivers: [
+          SliverToBoxAdapter(child: _buildHero(context, venue)),
+          SliverToBoxAdapter(child: _buildInfoChips(venue, courts)),
+          SliverToBoxAdapter(child: _buildDateStrip(venue, courts)),
+          SliverToBoxAdapter(child: _buildCourtsTimeGrid(venue, courts)),
+          const SliverToBoxAdapter(child: SizedBox(height: 24)),
         ],
       ),
       // Book button at bottom
@@ -214,106 +112,156 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
     );
   }
 
+  Future<void> _openMaps(VenueModel venue) async {
+    final query = '${venue.address}, ${venue.city}';
+    final stored = venue.googleMapsUrl?.trim() ?? '';
+    final fallback = Uri.parse('https://www.google.com/maps/search/?api=1&query=${Uri.encodeComponent(query)}');
+    final uri = stored.isNotEmpty
+        ? Uri.parse(stored)
+        : venue.latitude != 0.0 && venue.longitude != 0.0
+            ? Uri.parse('https://www.google.com/maps/search/?api=1&query=${venue.latitude},${venue.longitude}')
+            : fallback;
+    try {
+      if (!await launchUrl(uri, mode: LaunchMode.externalApplication)) {
+        await launchUrl(fallback, mode: LaunchMode.externalApplication);
+      }
+    } catch (_) {
+      await launchUrl(fallback);
+    }
+  }
+
+  /// Big photo (or court illustration) with the venue's name on top.
   Widget _buildHero(BuildContext context, VenueModel venue) {
-    return Container(
-      height: 110,
-      color: AppColors.navy,
-      child: SafeArea(
-        bottom: false,
-        child: Stack(
-          children: [
-            // Court diagram centered
-            Center(
-              child: Opacity(
-                opacity: 0.4,
-                child: CustomPaint(
-                  size: const Size(200, 80),
-                  painter: _CourtHeroPainter(),
-                ),
+    final top = MediaQuery.paddingOf(context).top;
+    return SizedBox(
+      height: 250 + top,
+      child: Stack(
+        fit: StackFit.expand,
+        children: [
+          if (venue.imageUrls.isNotEmpty)
+            Image.network(
+              venue.imageUrls.first,
+              fit: BoxFit.cover,
+              errorBuilder: (_, __, ___) => const _HeroArt(),
+            )
+          else
+            const _HeroArt(),
+          // Darken the bottom so the text stays readable on any photo.
+          const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0x55000000), Color(0x00000000), Color(0xCC0B1F3A)],
+                stops: [0, 0.35, 1],
               ),
             ),
-            // Back button
-            Positioned(
-              left: 8,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: IconButton(
-                  onPressed: () => context.go('/venues'),
-                  icon: const Icon(
-                    Icons.arrow_back_rounded,
-                    color: AppColors.textOnDark,
-                  ),
+          ),
+          Positioned(
+            top: top + 8,
+            left: 12,
+            right: 12,
+            child: Row(
+              children: [
+                _GlassCircle(
+                  icon: Icons.arrow_back_rounded,
+                  tooltip: 'Back',
+                  onTap: () => context.canPop() ? context.pop() : context.go('/venues'),
                 ),
-              ),
+                const Spacer(),
+                _GlassCircle(
+                  icon: Icons.directions_rounded,
+                  tooltip: 'Directions',
+                  onTap: () => _openMaps(venue),
+                ),
+              ],
             ),
-            // Indoor·AC badge
-            Positioned(
-              right: 8,
-              top: 0,
-              bottom: 0,
-              child: Center(
-                child: Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 4,
-                  ),
-                  decoration: BoxDecoration(
-                    color: AppColors.navyLight,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    venue.amenities.hasShowers ? 'Indoor · AC' : 'Outdoor',
-                    style: const TextStyle(
-                      color: AppColors.textBlueGrey,
-                      fontSize: 11,
-                      fontWeight: FontWeight.w600,
+          ),
+          Positioned(
+            left: 20,
+            right: 20,
+            bottom: 18,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  venue.name,
+                  style: const TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w800, height: 1.15),
+                ),
+                const SizedBox(height: 6),
+                Row(
+                  children: [
+                    const Icon(Icons.star_rounded, size: 18, color: AppColors.gold),
+                    const SizedBox(width: 3),
+                    Text(
+                      venue.reviewCount > 0
+                          ? '${venue.rating.toStringAsFixed(1)} (${venue.reviewCount})'
+                          : 'New',
+                      style: const TextStyle(color: Colors.white, fontWeight: FontWeight.w700),
                     ),
-                  ),
+                    const SizedBox(width: 12),
+                    const Icon(Icons.location_on_rounded, size: 16, color: Colors.white70),
+                    const SizedBox(width: 2),
+                    Expanded(
+                      child: GestureDetector(
+                        onTap: () => _openMaps(venue),
+                        child: Text(
+                          venue.address.isNotEmpty ? '${venue.address}, ${venue.city}' : venue.city,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: const TextStyle(color: Colors.white70, decoration: TextDecoration.underline, decorationColor: Colors.white54),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
 
-  Widget _buildStatBoxes(List<CourtModel> courts) {
+  /// Open now · from EGP X/hr · N courts · amenities.
+  Widget _buildInfoChips(VenueModel venue, List<CourtModel> courts) {
     final minPrice = courts.isNotEmpty
         ? courts.map((c) => c.offPeakPrice).reduce((a, b) => a < b ? a : b)
-        : 90.0;
-    // We use venue rating from bloc state
-    final venueState = context.read<VenuesBloc>().state;
-    final rating = venueState is VenueDetailLoaded
-        ? venueState.venue.rating
-        : 0.0;
-
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 14, 16, 0),
-      child: Row(
-        children: [
-          _StatBox(
-            label: 'Price',
-            value: 'EGP ${minPrice.toInt()}/hr',
-            color: AppColors.primary,
-            textColor: Colors.white,
-          ),
-          const SizedBox(width: 10),
-          _StatBox(
-            label: 'Rating',
-            value: rating.toStringAsFixed(1),
-            color: AppColors.successLight,
-            textColor: AppColors.success,
-          ),
-          const SizedBox(width: 10),
-          _StatBox(
-            label: 'Courts',
-            value: '${courts.length}',
-            color: AppColors.cardElevated,
-            textColor: AppColors.textPrimary,
-          ),
-        ],
+        : null;
+    final open = venue.isOpenAt(DateTime.now());
+    final chips = <(IconData, String, Color)>[
+      (Icons.schedule_rounded, '${open ? 'Open now' : 'Closed'} · ${venue.hoursLabel}', open ? AppColors.success : AppColors.textSecondary),
+      if (minPrice != null) (Icons.sell_rounded, 'From EGP ${minPrice.toInt()}/hr', AppColors.primary),
+      (Icons.sports_tennis_rounded, '${courts.length} court${courts.length == 1 ? '' : 's'}', AppColors.secondary),
+      if (venue.amenities.hasParking) (Icons.local_parking_rounded, 'Parking', AppColors.navy),
+      if (venue.amenities.hasShowers) (Icons.shower_rounded, 'Showers', AppColors.navy),
+      if (venue.amenities.hasRacketRental) (Icons.sports_tennis_rounded, 'Rackets', AppColors.navy),
+      if (venue.amenities.hasCafe) (Icons.local_cafe_rounded, 'Café', AppColors.navy),
+    ];
+    return SizedBox(
+      height: 54,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        padding: const EdgeInsets.fromLTRB(16, 14, 16, 4),
+        itemCount: chips.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 8),
+        itemBuilder: (_, i) {
+          final (icon, label, color) = chips[i];
+          return Container(
+            padding: const EdgeInsets.symmetric(horizontal: 12),
+            decoration: BoxDecoration(
+              color: color.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: Row(
+              children: [
+                Icon(icon, size: 16, color: color),
+                const SizedBox(width: 6),
+                Text(label, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: color)),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -321,31 +269,27 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   Widget _buildDateStrip(VenueModel venue, List<CourtModel> courts) {
     final today = DateTime.now();
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 18, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Select date',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
+            'Pick a day',
+            style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
           ),
-          const SizedBox(height: 8),
+          const SizedBox(height: 10),
           SizedBox(
-            height: 64,
+            height: 76,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: 7,
+              itemCount: 14,
               separatorBuilder: (_, __) => const SizedBox(width: 8),
               itemBuilder: (_, i) {
                 final date = today.add(Duration(days: i));
-                final isSelected =
-                    _selectedDate.year == date.year &&
+                final isSelected = _selectedDate.year == date.year &&
                     _selectedDate.month == date.month &&
                     _selectedDate.day == date.day;
+                final top = i == 0 ? 'Today' : i == 1 ? 'Tmrw' : _dateLabelFmt.format(date);
                 return GestureDetector(
                   onTap: () {
                     setState(() {
@@ -358,38 +302,41 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                   },
                   child: AnimatedContainer(
                     duration: const Duration(milliseconds: 200),
-                    width: 48,
+                    width: 58,
                     decoration: BoxDecoration(
-                      color: isSelected ? AppColors.primary : AppColors.card,
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(
-                        color: isSelected
-                            ? AppColors.primary
-                            : AppColors.divider,
-                      ),
+                      gradient: isSelected ? AppColors.primaryGradient : null,
+                      color: isSelected ? null : AppColors.card,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(color: isSelected ? Colors.transparent : AppColors.divider),
+                      boxShadow: isSelected
+                          ? [BoxShadow(color: AppColors.primary.withValues(alpha: 0.35), blurRadius: 10, offset: const Offset(0, 4))]
+                          : null,
                     ),
                     child: Column(
                       mainAxisAlignment: MainAxisAlignment.center,
                       children: [
                         Text(
-                          _dateLabelFmt.format(date),
+                          top,
                           style: TextStyle(
-                            fontSize: 10,
-                            color: isSelected
-                                ? Colors.white.withValues(alpha: 0.8)
-                                : AppColors.textSecondary,
-                            fontWeight: FontWeight.w500,
+                            fontSize: 11,
+                            color: isSelected ? Colors.white.withValues(alpha: 0.9) : AppColors.textSecondary,
+                            fontWeight: FontWeight.w600,
                           ),
                         ),
                         const SizedBox(height: 2),
                         Text(
                           _dateDayFmt.format(date),
                           style: TextStyle(
-                            fontSize: 16,
+                            fontSize: 20,
                             fontWeight: FontWeight.w800,
-                            color: isSelected
-                                ? Colors.white
-                                : AppColors.textPrimary,
+                            color: isSelected ? Colors.white : AppColors.textPrimary,
+                          ),
+                        ),
+                        Text(
+                          DateFormat('MMM').format(date),
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isSelected ? Colors.white.withValues(alpha: 0.85) : AppColors.textHint,
                           ),
                         ),
                       ],
@@ -444,152 +391,151 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   Widget _buildCourtsTimeGrid(VenueModel venue, List<CourtModel> courts) {
     if (_gridLoading && _slotsByCourt.isEmpty) {
       return const Padding(
-        padding: EdgeInsets.all(20),
-        child: Center(
-          child: CircularProgressIndicator(color: AppColors.primary),
-        ),
+        padding: EdgeInsets.all(28),
+        child: Center(child: CircularProgressIndicator(color: AppColors.primary)),
       );
     }
 
-    final times =
-        _slotsByCourt.values
-            .expand((slots) => slots.map((s) => s.startTime))
-            .toSet()
-            .toList()
-          ..sort();
-
+    final hasAny = _slotsByCourt.values.any((s) => s.isNotEmpty);
     return Padding(
-      padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 22, 16, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Text(
-            'Available slots',
-            style: TextStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              color: AppColors.textPrimary,
-            ),
-          ),
-          const SizedBox(height: 6),
           Row(
             children: [
+              const Expanded(
+                child: Text(
+                  'Pick a time',
+                  style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: AppColors.textPrimary),
+                ),
+              ),
               _LegendDot(color: AppColors.primary, label: 'Selected'),
-              const SizedBox(width: 12),
-              _LegendDot(color: AppColors.textHint, label: 'Booked'),
+              const SizedBox(width: 10),
+              _LegendDot(color: AppColors.textHint, label: 'Taken'),
             ],
           ),
-          const SizedBox(height: 10),
-          if (times.isEmpty)
+          const SizedBox(height: 4),
+          const Text(
+            'Each slot is 30 minutes — tap more than one in a row for a longer game.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
+          const SizedBox(height: 12),
+          if (!hasAny)
             const Padding(
-              padding: EdgeInsets.symmetric(vertical: 12),
-              child: Text(
-                'No slots available for this date',
-                style: TextStyle(color: AppColors.textSecondary, fontSize: 12),
-              ),
+              padding: EdgeInsets.symmetric(vertical: 16),
+              child: Text('No slots for this day. Try another date.', style: TextStyle(color: AppColors.textSecondary)),
             )
           else
-            Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (final court in courts) ...[
-                  if (courts.length > 1)
-                    Padding(
-                      padding: const EdgeInsets.only(top: 8, bottom: 2),
-                      child: Text(
-                        court.name,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.textPrimary,
-                        ),
-                      ),
-                    ),
-                  for (final time in times) _buildGridCell(court, time),
-                ],
-              ],
-            ),
+            for (final court in courts) _buildCourtCard(court),
         ],
       ),
     );
   }
 
-  Widget _buildGridCell(CourtModel court, DateTime time) {
-    final slots = _slotsByCourt[court.id] ?? [];
-    TimeSlotModel? slot;
-    for (final s in slots) {
-      if (s.startTime.isAtSameMomentAs(time)) {
-        slot = s;
-        break;
-      }
-    }
-
-    if (slot == null) {
-      return const Padding(
-        padding: EdgeInsets.all(4),
-        child: SizedBox(height: 54),
-      );
-    }
-
-    final isSelected = _selectedSlots.any((s) => s.id == slot!.id);
-    final isPast = slot.startTime.isBefore(DateTime.now());
-    final isBooked =
-        slot.status == SlotStatus.booked ||
-        slot.status == SlotStatus.maintenance ||
-        (slot.status == SlotStatus.held &&
-            slot.heldBy != _currentUserId(context));
-    final isUnavailable = isBooked || isPast;
-
-    Color bgColor;
-    Color textColor;
-    if (isSelected) {
-      bgColor = AppColors.primary;
-      textColor = Colors.white;
-    } else if (isUnavailable) {
-      bgColor = AppColors.cardElevated;
-      textColor = AppColors.textHint;
-    } else {
-      bgColor = AppColors.card;
-      textColor = AppColors.textPrimary;
-    }
-
-    return Padding(
-      padding: const EdgeInsets.all(4),
-      child: GestureDetector(
-        onTap: isUnavailable ? null : () => _toggleSlot(court, slot!),
-        child: Container(
-          constraints: const BoxConstraints(minHeight: 48),
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-          decoration: BoxDecoration(
-            color: bgColor,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: isSelected ? AppColors.primary : AppColors.divider,
-              width: isSelected ? 1.5 : 1.0,
-            ),
-          ),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.center,
+  /// One court: its slots grouped into Morning / Afternoon / Evening.
+  Widget _buildCourtCard(CourtModel court) {
+    final slots = [...(_slotsByCourt[court.id] ?? const <TimeSlotModel>[])]
+      ..sort((a, b) => a.startTime.compareTo(b.startTime));
+    if (slots.isEmpty) return const SizedBox.shrink();
+    final groups = <(String, IconData, List<TimeSlotModel>)>[
+      ('Morning', Icons.wb_twilight_rounded, slots.where((s) => s.startTime.hour < 12).toList()),
+      ('Afternoon', Icons.wb_sunny_rounded, slots.where((s) => s.startTime.hour >= 12 && s.startTime.hour < 17).toList()),
+      ('Evening', Icons.nights_stay_rounded, slots.where((s) => s.startTime.hour >= 17).toList()),
+    ];
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: _selectedCourt?.id == court.id ? AppColors.primary : AppColors.border),
+        boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))],
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
             children: [
-              Text(
-                _timeFmt.format(slot.startTime),
-                style: TextStyle(
-                  fontSize: 14,
-                  fontWeight: FontWeight.w700,
-                  color: textColor,
-                ),
+              Container(
+                padding: const EdgeInsets.all(7),
+                decoration: BoxDecoration(color: AppColors.navy, borderRadius: BorderRadius.circular(10)),
+                child: const Icon(Icons.sports_tennis_rounded, size: 16, color: Colors.white),
               ),
-              const SizedBox(width: 8),
-              Text(
-                'EGP ${slot.price.toInt()}',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.w500,
-                  color: isSelected ? Colors.white70 : AppColors.textHint,
-                ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(court.name,
+                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
               ),
+              Text('from EGP ${court.offPeakPrice.toInt()}/hr',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
             ],
           ),
+          for (final (label, icon, list) in groups)
+            if (list.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Icon(icon, size: 15, color: AppColors.textSecondary),
+                  const SizedBox(width: 5),
+                  Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
+                ],
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [for (final s in list) _buildSlotChip(court, s)],
+              ),
+            ],
+          const SizedBox(height: 8),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSlotChip(CourtModel court, TimeSlotModel slot) {
+    final isSelected = _selectedSlots.any((s) => s.id == slot.id);
+    final isPast = slot.startTime.isBefore(DateTime.now());
+    final isBooked = slot.status == SlotStatus.booked ||
+        slot.status == SlotStatus.maintenance ||
+        (slot.status == SlotStatus.held && slot.heldBy != _currentUserId(context));
+    final isUnavailable = isBooked || isPast;
+
+    return GestureDetector(
+      onTap: isUnavailable ? null : () => _toggleSlot(court, slot),
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        width: 74,
+        padding: const EdgeInsets.symmetric(vertical: 9),
+        decoration: BoxDecoration(
+          gradient: isSelected ? AppColors.primaryGradient : null,
+          color: isSelected ? null : (isUnavailable ? AppColors.cardElevated : AppColors.card),
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: isSelected ? Colors.transparent : (isUnavailable ? AppColors.cardElevated : AppColors.divider),
+          ),
+        ),
+        child: Column(
+          children: [
+            Text(
+              _timeFmt.format(slot.startTime),
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w800,
+                color: isSelected ? Colors.white : (isUnavailable ? AppColors.textHint : AppColors.textPrimary),
+                decoration: isBooked && !isSelected ? TextDecoration.lineThrough : null,
+              ),
+            ),
+            Text(
+              isBooked ? 'Taken' : (isPast ? 'Passed' : 'EGP ${slot.price.toInt()}'),
+              style: TextStyle(
+                fontSize: 10.5,
+                fontWeight: FontWeight.w600,
+                color: isSelected ? Colors.white70 : AppColors.textHint,
+              ),
+            ),
+          ],
         ),
       ),
     );
@@ -771,50 +717,43 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   }
 }
 
-class _StatBox extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-  final Color textColor;
-
-  const _StatBox({
-    required this.label,
-    required this.value,
-    required this.color,
-    required this.textColor,
-  });
+class _GlassCircle extends StatelessWidget {
+  final IconData icon;
+  final String tooltip;
+  final VoidCallback onTap;
+  const _GlassCircle({required this.icon, required this.tooltip, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 12),
-        decoration: BoxDecoration(
-          color: color,
-          borderRadius: BorderRadius.circular(10),
+    return LiquidGlass(
+      borderRadius: BorderRadius.circular(22),
+      tint: Colors.black,
+      opacity: 0.25,
+      shadow: false,
+      child: Material(
+        type: MaterialType.transparency,
+        child: IconButton(
+          tooltip: tooltip,
+          onPressed: onTap,
+          icon: Icon(icon, color: Colors.white),
         ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              label,
-              style: TextStyle(
-                fontSize: 10,
-                color: textColor.withValues(alpha: 0.7),
-                fontWeight: FontWeight.w500,
-              ),
-            ),
-            const SizedBox(height: 2),
-            Text(
-              value,
-              style: TextStyle(
-                fontSize: 14,
-                fontWeight: FontWeight.w800,
-                color: textColor,
-              ),
-            ),
-          ],
-        ),
+      ),
+    );
+  }
+}
+
+/// Fallback header art when a venue has no photo: navy gradient + court.
+class _HeroArt extends StatelessWidget {
+  const _HeroArt();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      decoration: const BoxDecoration(gradient: AppColors.navyGradient),
+      alignment: const Alignment(0, -0.1),
+      child: Opacity(
+        opacity: 0.35,
+        child: CustomPaint(size: const Size(240, 120), painter: _CourtHeroPainter()),
       ),
     );
   }

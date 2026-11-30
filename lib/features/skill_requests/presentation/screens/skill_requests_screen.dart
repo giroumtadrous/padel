@@ -35,7 +35,7 @@ class SkillRequestsScreen extends StatelessWidget {
             return const Center(child: Text('No pending requests'));
           }
           return ListView.separated(
-            padding: const EdgeInsets.all(16),
+            padding: EdgeInsets.fromLTRB(16, 16, 16, 16 + MediaQuery.paddingOf(context).bottom),
             itemCount: requests.length,
             separatorBuilder: (_, __) => const SizedBox(height: 12),
             itemBuilder: (_, i) => _RequestCard(request: requests[i]),

@@ -162,7 +162,7 @@ class PayoutTile extends StatelessWidget {
     return _RowCard(
       icon: Icons.payments_rounded,
       iconColor: AppColors.success,
-      title: showVenue ? payout.venueName : 'Payout',
+      title: showVenue ? payout.venueName : 'Payment',
       subtitle: subtitle,
       trailing: egp(payout.amount),
       trailingColor: AppColors.success,

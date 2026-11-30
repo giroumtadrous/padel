@@ -5,6 +5,7 @@ import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/widgets/app_button.dart';
+import 'package:padel/core/widgets/app_error_view.dart';
 import 'package:padel/core/widgets/app_loading.dart';
 import 'package:padel/features/admin/data/services/admin_service.dart';
 import 'package:padel/features/admin/presentation/bloc/admin_bloc.dart';
@@ -53,52 +54,79 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
     return Scaffold(
       backgroundColor: AppColors.background,
       appBar: AppBar(
-        title: const Text('Manage Courts'),
+        title: const Text('Courts & prices'),
         leading: BackButton(onPressed: () => context.go('/admin')),
-        actions: [
-          IconButton(
-            onPressed: _showAssignVenueOwnerDialog,
-            icon: const Icon(Icons.person_add_alt_1_outlined),
-            tooltip: 'Add venue owner',
-          ),
-          IconButton(
-            onPressed: _showAddCourtSheet,
-            icon: const Icon(Icons.add_rounded),
-          ),
-        ],
+      ),
+      // Lifted above the floating tab bar (like Tournaments / Market).
+      floatingActionButton: Padding(
+        padding: EdgeInsets.only(bottom: MediaQuery.paddingOf(context).bottom),
+        child: FloatingActionButton.extended(
+          onPressed: _showAddCourtSheet,
+          backgroundColor: AppColors.primary,
+          foregroundColor: Colors.white,
+          icon: const Icon(Icons.add_rounded),
+          label: const Text('Add court', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
       ),
       body: Column(
         children: [
-          if (_venueOwnerPhones.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-              child: Align(
-                alignment: Alignment.centerLeft,
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: _venueOwnerPhones
-                      .map(
-                        (phone) => Chip(
-                          avatar: const Icon(
-                            Icons.verified_user_outlined,
-                            size: 16,
-                          ),
+          // Venue owners — who can see this venue's bookings and earnings.
+          Container(
+            margin: const EdgeInsets.fromLTRB(16, 14, 16, 0),
+            padding: const EdgeInsets.fromLTRB(14, 10, 8, 12),
+            decoration: BoxDecoration(
+              color: AppColors.card,
+              borderRadius: BorderRadius.circular(16),
+              border: Border.all(color: AppColors.border),
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    const Icon(Icons.verified_user_rounded, size: 18, color: AppColors.navy),
+                    const SizedBox(width: 8),
+                    const Expanded(
+                      child: Text('Venue owners',
+                          style: TextStyle(fontSize: 14.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                    ),
+                    TextButton.icon(
+                      onPressed: _showAssignVenueOwnerDialog,
+                      icon: const Icon(Icons.person_add_alt_1_rounded, size: 18),
+                      label: const Text('Add'),
+                    ),
+                  ],
+                ),
+                if (_venueOwnerPhones.isEmpty)
+                  const Text('No owner yet — add their phone number.',
+                      style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary))
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      for (final phone in _venueOwnerPhones)
+                        Chip(
+                          avatar: const Icon(Icons.phone_rounded, size: 16),
                           label: Text(phone),
                           onDeleted: () => _removeVenueOwner(phone),
                         ),
-                      )
-                      .toList(),
-                ),
-              ),
+                    ],
+                  ),
+              ],
             ),
+          ),
           Expanded(
             child: _loading
                 ? const AppLoadingSpinner()
                 : _courts.isEmpty
-                ? const Center(child: Text('No courts yet. Add one!'))
+                ? const AppEmptyView(
+                    title: 'No courts yet',
+                    subtitle: 'Tap "Add court" to add the first one.',
+                    icon: Icons.sports_tennis_rounded,
+                  )
                 : ListView.separated(
-                    padding: const EdgeInsets.all(16),
+                    padding: EdgeInsets.fromLTRB(16, 16, 16, 96 + MediaQuery.paddingOf(context).bottom),
                     itemCount: _courts.length,
                     separatorBuilder: (_, __) => const SizedBox(height: 12),
                     itemBuilder: (_, i) => _CourtAdminCard(
@@ -378,12 +406,13 @@ class _CourtAdminCard extends StatelessWidget {
     return Container(
       decoration: BoxDecoration(
         color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
+        borderRadius: BorderRadius.circular(18),
         border: Border.all(
           color: court.isActive
-              ? AppColors.divider
+              ? AppColors.border
               : AppColors.error.withValues(alpha: 0.3),
         ),
+        boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.05), blurRadius: 12, offset: const Offset(0, 4))],
       ),
       child: Column(
         children: [

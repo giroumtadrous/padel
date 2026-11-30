@@ -88,7 +88,7 @@ class _CourtAdminDashboardScreenState extends State<CourtAdminDashboardScreen> {
           }),
           IconButton(
             onPressed: _pickDate,
-            tooltip: 'Pick date (Schedule tab)',
+            tooltip: 'Pick date (Bookings tab)',
             icon: const Icon(Icons.calendar_today_rounded),
           ),
         ],
@@ -99,14 +99,13 @@ class _CourtAdminDashboardScreenState extends State<CourtAdminDashboardScreen> {
           unselectedLabelColor: AppColors.textBlueGrey,
           labelStyle: TextStyle(fontWeight: FontWeight.w700),
           tabs: [
-            Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Earnings'),
-            Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Schedule'),
+            Tab(icon: Icon(Icons.calendar_month_rounded), text: 'Bookings'),
+            Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Money'),
           ],
         ),
       ),
       body: TabBarView(
         children: [
-          OwnerEarningsView(venueIds: widget.managedVenueIds),
           _loading
           ? const AppLoadingSpinner()
           : _selected == null
@@ -122,6 +121,7 @@ class _CourtAdminDashboardScreenState extends State<CourtAdminDashboardScreen> {
                 '/admin/user/$userId?venueId=${_selected!.venueId}',
               ),
             ),
+          OwnerEarningsView(venueIds: widget.managedVenueIds),
         ],
       ),
       ),
@@ -210,8 +210,6 @@ class _DashboardBody extends StatelessWidget {
               selectedDate,
             ),
             builder: (context, statsSnap) {
-              final total = (statsSnap.data?['total'] as double?) ?? 0.0;
-              final count = (statsSnap.data?['count'] as int?) ?? 0;
               final bookings =
                   (statsSnap.data?['bookings'] as List<BookingModel>?) ??
                   const [];
@@ -219,47 +217,8 @@ class _DashboardBody extends StatelessWidget {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
-                    children: [
-                      _StatCard(
-                        label: 'Revenue',
-                        value: 'EGP ${total.toInt()}',
-                        icon: Icons.payments_rounded,
-                        color: AppColors.success,
-                      ),
-                      const SizedBox(width: 12),
-                      _StatCard(
-                        label: 'Bookings',
-                        value: '$count',
-                        icon: Icons.calendar_today_rounded,
-                        color: AppColors.primary,
-                      ),
-                      const SizedBox(width: 12),
-                      StreamBuilder<Map<String, int>>(
-                        stream: adminService.getCourtOccupancyStream(
-                          managed.venueId,
-                          court.id,
-                          selectedDate,
-                        ),
-                        builder: (context, occSnap) {
-                          final booked = occSnap.data?['booked'] ?? 0;
-                          final totalSlots = occSnap.data?['total'] ?? 0;
-                          final pct = totalSlots == 0
-                              ? 0
-                              : ((booked / totalSlots) * 100).round();
-                          return _StatCard(
-                            label: 'Occupancy',
-                            value: '$pct%',
-                            icon: Icons.donut_large_rounded,
-                            color: AppColors.secondary,
-                          );
-                        },
-                      ),
-                    ],
-                  ),
-                  const SizedBox(height: 24),
                   Text(
-                    'Court Schedule',
+                    'Schedule',
                     style: Theme.of(context).textTheme.headlineMedium,
                   ),
                   const SizedBox(height: 12),
@@ -297,48 +256,6 @@ class _DashboardBody extends StatelessWidget {
             },
           ),
         ],
-      ),
-    );
-  }
-}
-
-class _StatCard extends StatelessWidget {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-
-  const _StatCard({
-    required this.label,
-    required this.value,
-    required this.icon,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(14),
-        decoration: BoxDecoration(
-          color: color.withValues(alpha: 0.1),
-          border: Border.all(color: color.withValues(alpha: 0.3)),
-          borderRadius: BorderRadius.circular(14),
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Icon(icon, color: color, size: 20),
-            const SizedBox(height: 8),
-            Text(
-              value,
-              style: Theme.of(
-                context,
-              ).textTheme.headlineLarge?.copyWith(color: color),
-            ),
-            Text(label, style: Theme.of(context).textTheme.bodySmall),
-          ],
-        ),
       ),
     );
   }
