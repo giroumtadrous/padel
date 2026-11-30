@@ -104,6 +104,17 @@ function cancelledBookingMessage(booking) {
   };
 }
 
+/** For Malaaby admins: a venue owner asked to be paid. */
+function payoutRequestMessage(request) {
+  const amount = Math.round(Number(request.amount) || 0).toLocaleString('en');
+  return {
+    type: 'payout_request',
+    title: 'Payout request',
+    message: `${request.venueName || 'A venue'} asks for EGP ${amount}. Open Money to pay them.`,
+    route: ROUTES.venueAdmin,
+  };
+}
+
 /** Screen for a notification: its own route, else the booking it is about. */
 function routeFor(notification) {
   if (typeof notification.route === 'string' && notification.route.startsWith('/')) return notification.route;
@@ -142,6 +153,7 @@ module.exports = {
   reminderMessage,
   newBookingMessage,
   paymentReviewMessage,
+  payoutRequestMessage,
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,

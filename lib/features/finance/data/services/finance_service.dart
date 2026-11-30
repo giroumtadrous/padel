@@ -13,6 +13,61 @@ class FinanceService {
   FinanceService({FirebaseFirestore? db}) : _db = db ?? FirebaseFirestore.instance;
 
   CollectionReference<Map<String, dynamic>> get _payouts => _db.collection('payouts');
+  CollectionReference<Map<String, dynamic>> get _payoutInfo => _db.collection('venuePayoutInfo');
+  CollectionReference<Map<String, dynamic>> get _requests => _db.collection('payoutRequests');
+
+  // ── Payment details per venue ────────────────────────────────────────────
+
+  /// venueId → how to pay that venue. All venues (admins) when null.
+  Future<Map<String, PayoutInfo>> payoutInfo([List<String>? venueIds]) async {
+    if (venueIds == null) {
+      final snap = await _payoutInfo.get();
+      return {for (final d in snap.docs) d.id: PayoutInfo.fromJson(d.data())};
+    }
+    final docs = await Future.wait(venueIds.map((id) => _payoutInfo.doc(id).get()));
+    return {
+      for (final d in docs)
+        if (d.exists) d.id: PayoutInfo.fromJson(d.data()!),
+    };
+  }
+
+  Future<void> savePayoutInfo(String venueId, PayoutInfo info) =>
+      _payoutInfo.doc(venueId).set({...info.toJson(), 'updatedAt': FieldValue.serverTimestamp()});
+
+  // ── Payout requests (venue owner → Malaaby) ──────────────────────────────
+
+  Future<List<PayoutRequest>> payoutRequests([List<String>? venueIds]) async {
+    final snaps = venueIds == null
+        ? [await _requests.get()]
+        : await Future.wait(venueIds.map((id) => _requests.where('venueId', isEqualTo: id).get()));
+    final list = [
+      for (final snap in snaps)
+        for (final d in snap.docs) PayoutRequest.fromJson({...d.data(), 'id': d.id}),
+    ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
+  }
+
+  /// Owner asks for their balance. Malaaby admins are notified (Cloud Function).
+  Future<void> requestPayout({
+    required String venueId,
+    required String venueName,
+    required double amount,
+    required String uid,
+    required String name,
+    String note = '',
+  }) async {
+    if (amount <= 0) throw Exception('There is nothing to request yet.');
+    await _requests.add({
+      'venueId': venueId,
+      'venueName': venueName,
+      'requestedBy': uid,
+      'requestedByName': name,
+      'amount': amount,
+      'status': PayoutRequest.pending,
+      'note': note.trim(),
+      'createdAt': FieldValue.serverTimestamp(),
+    });
+  }
 
   /// venueId → venue name. All venues when [venueIds] is null.
   Future<Map<String, String>> venueNames([List<String>? venueIds]) async {
@@ -60,6 +115,7 @@ class FinanceService {
     required String method,
     required String note,
     required String adminUid,
+    List<String> settlesRequestIds = const [],
   }) async {
     if (amount <= 0) throw Exception('Enter an amount greater than 0.');
 
@@ -71,7 +127,16 @@ class FinanceService {
     };
 
     final batch = _db.batch();
-    batch.set(_payouts.doc(), {
+    final payoutRef = _payouts.doc();
+    // The owner's open requests for this venue are now paid.
+    for (final id in settlesRequestIds) {
+      batch.update(_requests.doc(id), {
+        'status': PayoutRequest.paid,
+        'payoutId': payoutRef.id,
+        'resolvedAt': FieldValue.serverTimestamp(),
+      });
+    }
+    batch.set(payoutRef, {
       'venueId': venueId,
       'venueName': venueName,
       'amount': amount,

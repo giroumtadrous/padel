@@ -33,6 +33,7 @@ const {
   reminderMessage,
   newBookingMessage,
   paymentReviewMessage,
+  payoutRequestMessage,
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,
@@ -208,6 +209,15 @@ exports.notifyVenueOnNewBooking = onDocumentCreated('bookings/{bookingId}', asyn
     admins = await writeNotifications(await appAdmins(booking.userId), snap.id, paymentReviewMessage(booking));
   }
   logger.info('New booking alert', { bookingId: snap.id, owners, admins });
+});
+
+exports.notifyAdminsOnPayoutRequest = onDocumentCreated('payoutRequests/{requestId}', async (event) => {
+  const snap = event.data;
+  if (!snap) return;
+  const request = snap.data();
+  const admins = await appAdmins(request.requestedBy);
+  const sent = await writeNotifications(admins, null, payoutRequestMessage(request));
+  logger.info('Payout request alert', { requestId: snap.id, admins: sent });
 });
 
 exports.notifyVenueOnCancellation = onDocumentUpdated('bookings/{bookingId}', async (event) => {

@@ -60,6 +60,7 @@ class NotificationBell extends StatelessWidget {
   void _showNotifications(BuildContext context) {
     final repo = context.read<NotificationsRepository>();
     showModalBottomSheet(
+      useRootNavigator: true, // draw above the floating tab bar
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
@@ -171,6 +172,8 @@ class NotificationBell extends StatelessWidget {
         return (Icons.event_available_rounded, AppColors.secondary);
       case 'payout':
         return (Icons.payments_rounded, AppColors.success);
+      case 'payout_request':
+        return (Icons.front_hand_rounded, AppColors.warning);
       default:
         return (Icons.notifications_rounded, AppColors.navy);
     }

@@ -142,3 +142,46 @@ test('owner schedule query scoped to their venue is allowed', () =>
 // Venue owners cannot change bookings at all (no check-in).
 test('venue owner cannot modify a booking', () =>
   assertFails(updateDoc(doc(dbAs('owner'), 'bookings/b1'), { checkedInAt: serverTimestamp(), checkedInBy: 'owner' })));
+
+// ── Venue payment details (venuePayoutInfo) ────────────────────────────────
+const info = { method: 'InstaPay', phone: '01012345678', phone2: '', accountName: 'Smash', note: '' };
+test('admin can save a venue\'s payment details', () =>
+  assertSucceeds(setDoc(doc(dbAs('boss'), 'venuePayoutInfo/v1'), info)));
+test('venue owner cannot change payment details', () =>
+  assertFails(setDoc(doc(dbAs('owner'), 'venuePayoutInfo/v1'), { ...info, phone: '01099999999' })));
+test('venue owner can read their own payment details', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'venuePayoutInfo/v1'), info));
+  await assertSucceeds(getDoc(doc(dbAs('owner'), 'venuePayoutInfo/v1')));
+});
+test('other owners and players cannot read payment details', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'venuePayoutInfo/v1'), info));
+  await assertFails(getDoc(doc(dbAs('otherOwner'), 'venuePayoutInfo/v1')));
+  await assertFails(getDoc(doc(dbAs('player'), 'venuePayoutInfo/v1')));
+});
+
+// ── Payout requests ────────────────────────────────────────────────────────
+const req = (over = {}) => ({ venueId: 'v1', venueName: 'Smash', requestedBy: 'owner', requestedByName: 'O', amount: 500, status: 'pending', note: '', createdAt: serverTimestamp(), ...over });
+test('venue owner can request a payout for their venue', () =>
+  assertSucceeds(setDoc(doc(dbAs('owner'), 'payoutRequests/r1'), req())));
+test('owner cannot request for another venue', () =>
+  assertFails(setDoc(doc(dbAs('otherOwner'), 'payoutRequests/r1'), req({ requestedBy: 'otherOwner' }))));
+test('owner cannot create an already-paid request', () =>
+  assertFails(setDoc(doc(dbAs('owner'), 'payoutRequests/r1'), req({ status: 'paid' }))));
+test('owner cannot request zero', () =>
+  assertFails(setDoc(doc(dbAs('owner'), 'payoutRequests/r1'), req({ amount: 0 }))));
+test('owner cannot mark their own request paid', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'payoutRequests/r1'), req()));
+  await assertFails(updateDoc(doc(dbAs('owner'), 'payoutRequests/r1'), { status: 'paid' }));
+});
+test('admin marks a request paid while recording the payout', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'payoutRequests/r1'), req()));
+  const db = dbAs('boss');
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'payoutRequests/r1'), { status: 'paid', payoutId: 'p9', resolvedAt: serverTimestamp() });
+  batch.set(doc(db, 'payouts/p9'), payout());
+  await assertSucceeds(batch.commit());
+});
+test('owner can list their venue\'s requests', () =>
+  assertSucceeds(getDocs(query(collection(dbAs('owner'), 'payoutRequests'), where('venueId', '==', 'v1')))));
+test('players cannot list payout requests', () =>
+  assertFails(getDocs(query(collection(dbAs('player'), 'payoutRequests'), where('venueId', '==', 'v1')))));

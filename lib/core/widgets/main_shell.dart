@@ -59,7 +59,7 @@ class MainShell extends StatelessWidget {
 // Branch indices, fixed by the StatefulShellRoute order in app_router.dart.
 const _kVenuesBranch = 0;
 const _kMatchesBranch = 1;
-const _kTournamentsBranch = 2;
+// Branch 2 (/tournaments) now redirects to /matches; kept so indices stay stable.
 const _kMarketBranch = 3;
 const _kAdminBranch = 4;
 const _kProfileBranch = 5;
@@ -97,8 +97,8 @@ const _venueManagerItems = [
 const _playerItems = [
   _NavSpec(Icons.home_outlined, Icons.home_rounded, 'Home', _kVenuesBranch),
   _NavSpec(Icons.event_note_outlined, Icons.event_note_rounded, 'Bookings', _kBookingsBranch),
-  _NavSpec(Icons.group_outlined, Icons.group_rounded, 'Matches', _kMatchesBranch),
-  _NavSpec(Icons.emoji_events_outlined, Icons.emoji_events_rounded, 'Tournaments', _kTournamentsBranch),
+  // Tournaments are a section of the Matches tab.
+  _NavSpec(Icons.emoji_events_outlined, Icons.emoji_events_rounded, 'Matches', _kMatchesBranch),
   _NavSpec(Icons.storefront_outlined, Icons.storefront_rounded, 'Market', _kMarketBranch),
   _NavSpec(Icons.person_outline_rounded, Icons.person_rounded, 'Profile', _kProfileBranch),
 ];

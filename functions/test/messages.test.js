@@ -95,3 +95,10 @@ test('shouldComplete: only upcoming games whose start time has passed', () => {
   assert.equal(m.shouldComplete(booking({ startTime: inMinutes(-60), status: 'cancelled' }), now), false);
   assert.equal(m.shouldComplete(booking({ startTime: inMinutes(-60), status: 'completed' }), now), false);
 });
+
+test('admins hear about payout requests', () => {
+  const msg = m.payoutRequestMessage({ venueName: 'Smash Padel Club', amount: 1250 });
+  assert.equal(msg.type, 'payout_request');
+  assert.equal(msg.route, '/admin');
+  assert.match(msg.message, /Smash Padel Club asks for EGP 1,250/);
+});

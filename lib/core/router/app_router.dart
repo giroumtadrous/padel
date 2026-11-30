@@ -35,7 +35,7 @@ import 'package:padel/features/venues/presentation/screens/venue_detail_screen.d
 import 'package:padel/features/venues/presentation/screens/venues_list_screen.dart';
 import 'package:padel/features/venues/presentation/screens/venues_map_screen.dart';
 import 'package:padel/features/wallet/presentation/screens/wallet_screen.dart';
-import 'package:padel/core/widgets/coming_soon_screen.dart';
+import 'package:padel/features/matches/presentation/screens/matches_hub_screen.dart';
 import 'package:padel/core/widgets/main_shell.dart';
 import 'package:padel/core/widgets/splash_screen.dart';
 
@@ -71,6 +71,8 @@ class AppRouter {
         if (loc.startsWith('/admin/payments')) return '/payments';
         if (loc == '/admin/tournaments') return '/manage/tournaments';
         if (loc == '/admin/market') return '/manage/market';
+        // Tournaments live inside the Matches tab now.
+        if (loc == '/tournaments') return '/matches';
 
         final requiresAuthRoute =
             loc == '/profile' ||
@@ -232,11 +234,7 @@ class AppRouter {
               routes: [
                 GoRoute(
                   path: '/matches',
-                  builder: (_, __) => const ComingSoonScreen(
-                    title: 'Open Matches',
-                    message: 'Community open matches are on their way.',
-                    icon: Icons.group_outlined,
-                  ),
+                  builder: (_, __) => const MatchesHubScreen(),
                   routes: [
                     GoRoute(
                       path: ':matchId',

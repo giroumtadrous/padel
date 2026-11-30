@@ -13,7 +13,9 @@ import 'package:padel/features/tournaments/presentation/bloc/tournaments_event.d
 import 'package:padel/features/tournaments/presentation/bloc/tournaments_state.dart';
 
 class TournamentsScreen extends StatefulWidget {
-  const TournamentsScreen({super.key});
+  /// Shown as a section of the Matches tab (no own app bar).
+  final bool embedded;
+  const TournamentsScreen({super.key, this.embedded = false});
 
   @override
   State<TournamentsScreen> createState() => _TournamentsScreenState();
@@ -31,9 +33,7 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Tournaments')),
-      body: RequiresSignIn(
+    final body = RequiresSignIn(
         icon: Icons.emoji_events_outlined,
         title: 'Sign in to see tournaments',
         message: 'Join upcoming padel tournaments and track the ones you signed up for.',
@@ -80,8 +80,9 @@ class _TournamentsScreenState extends State<TournamentsScreen> {
             },
           ),
         ),
-      ),
-    );
+      );
+    if (widget.embedded) return body;
+    return Scaffold(appBar: AppBar(title: const Text('Tournaments')), body: body);
   }
 }
 

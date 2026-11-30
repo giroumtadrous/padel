@@ -1,12 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
-import 'package:padel/features/booking/data/models/booking_model.dart';
 import 'package:padel/features/finance/data/models/payout_model.dart';
 import 'package:padel/features/finance/domain/venue_ledger.dart';
 
 final _money = NumberFormat('#,##0', 'en');
-final _gameFmt = DateFormat('EEE d MMM · HH:mm');
 final _dayFmt = DateFormat('d MMM yyyy');
 
 String egp(double v) => 'EGP ${_money.format(v.round())}';
@@ -124,84 +123,6 @@ class BalanceHeroCard extends StatelessWidget {
   }
 }
 
-class StatTileData {
-  final String label;
-  final String value;
-  final IconData icon;
-  final Color color;
-  final String? hint;
-  const StatTileData(this.label, this.value, this.icon, this.color, {this.hint});
-}
-
-/// Two-column grid of small stat cards.
-class StatGrid extends StatelessWidget {
-  final List<StatTileData> tiles;
-  const StatGrid(this.tiles, {super.key});
-
-  @override
-  Widget build(BuildContext context) {
-    return LayoutBuilder(
-      builder: (context, c) {
-        final w = (c.maxWidth - 10) / 2;
-        return Wrap(
-          spacing: 10,
-          runSpacing: 10,
-          children: [for (final t in tiles) SizedBox(width: w, child: _StatTile(t))],
-        );
-      },
-    );
-  }
-}
-
-class _StatTile extends StatelessWidget {
-  final StatTileData d;
-  const _StatTile(this.d);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(6),
-                decoration: BoxDecoration(color: d.color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(8)),
-                child: Icon(d.icon, size: 16, color: d.color),
-              ),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Text(
-                  d.label,
-                  maxLines: 2,
-                  style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          FittedBox(
-            fit: BoxFit.scaleDown,
-            alignment: Alignment.centerLeft,
-            child: Text(d.value, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-          ),
-          if (d.hint != null) ...[
-            const SizedBox(height: 2),
-            Text(d.hint!, style: const TextStyle(fontSize: 11, color: AppColors.textHint)),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
 class InfoNote extends StatelessWidget {
   final String text;
   const InfoNote(this.text, {super.key});
@@ -249,28 +170,6 @@ class PayoutTile extends StatelessWidget {
   }
 }
 
-class GameEarningTile extends StatelessWidget {
-  final BookingModel booking;
-  final DateTime now;
-  final bool showFee;
-  const GameEarningTile(this.booking, {super.key, required this.now, this.showFee = false});
-
-  @override
-  Widget build(BuildContext context) {
-    final played = isPlayed(booking, now);
-    return _RowCard(
-      icon: played ? Icons.check_circle_rounded : Icons.schedule_rounded,
-      iconColor: played ? AppColors.success : AppColors.secondary,
-      title: '${booking.courtName} · ${_gameFmt.format(booking.startTime)}',
-      subtitle: 'Online ${egp(booking.venueShare)} · Cash ${egp(booking.cashDueAmount)}'
-          '${showFee ? ' · Fee ${egp(booking.appFee)}' : ''}',
-      trailing: egp(booking.totalPrice),
-      trailingColor: AppColors.textPrimary,
-      badge: played ? null : 'Upcoming',
-    );
-  }
-}
-
 class _RowCard extends StatelessWidget {
   final IconData icon;
   final Color iconColor;
@@ -278,7 +177,6 @@ class _RowCard extends StatelessWidget {
   final String subtitle;
   final String trailing;
   final Color trailingColor;
-  final String? badge;
 
   const _RowCard({
     required this.icon,
@@ -287,7 +185,6 @@ class _RowCard extends StatelessWidget {
     required this.subtitle,
     required this.trailing,
     required this.trailingColor,
-    this.badge,
   });
 
   @override
@@ -318,17 +215,6 @@ class _RowCard extends StatelessWidget {
                         style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                       ),
                     ),
-                    if (badge != null) ...[
-                      const SizedBox(width: 6),
-                      Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
-                        decoration: BoxDecoration(
-                          color: AppColors.secondary.withValues(alpha: 0.12),
-                          borderRadius: BorderRadius.circular(6),
-                        ),
-                        child: Text(badge!, style: const TextStyle(fontSize: 10, fontWeight: FontWeight.w700, color: AppColors.secondary)),
-                      ),
-                    ],
                   ],
                 ),
                 const SizedBox(height: 2),
@@ -349,17 +235,159 @@ class _RowCard extends StatelessWidget {
   }
 }
 
+/// Where the money goes: method, phone numbers (with Copy), name and note.
+class PayoutDestination extends StatelessWidget {
+  final PayoutInfo? info;
+  final VoidCallback? onEdit;
+  const PayoutDestination({super.key, required this.info, this.onEdit});
+
+  @override
+  Widget build(BuildContext context) {
+    final i = info;
+    if (i == null || i.isEmpty) {
+      return Container(
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: AppColors.warning.withValues(alpha: 0.15),
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.info_outline_rounded, size: 18, color: AppColors.textPrimary),
+            const SizedBox(width: 8),
+            const Expanded(
+              child: Text('No payment details saved yet.', style: TextStyle(fontSize: 13, color: AppColors.textPrimary)),
+            ),
+            if (onEdit != null) TextButton(onPressed: onEdit, child: const Text('Add')),
+          ],
+        ),
+      );
+    }
+    Widget phoneRow(String phone) => Row(
+          children: [
+            const Icon(Icons.phone_rounded, size: 16, color: AppColors.textSecondary),
+            const SizedBox(width: 6),
+            Expanded(
+              child: Text(phone,
+                  style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, letterSpacing: 0.5, color: AppColors.textPrimary)),
+            ),
+            TextButton.icon(
+              onPressed: () {
+                Clipboard.setData(ClipboardData(text: phone));
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text('$phone copied'), duration: const Duration(seconds: 2)),
+                );
+              },
+              icon: const Icon(Icons.copy_rounded, size: 15),
+              label: const Text('Copy'),
+            ),
+          ],
+        );
+    return Container(
+      padding: const EdgeInsets.fromLTRB(12, 10, 4, 10),
+      decoration: BoxDecoration(
+        color: AppColors.cardElevated,
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text('Send by ${i.method}',
+                    style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+              ),
+              if (onEdit != null) TextButton(onPressed: onEdit, child: const Text('Edit')),
+            ],
+          ),
+          if (i.phone.isNotEmpty) phoneRow(i.phone),
+          if (i.phone2.isNotEmpty) phoneRow(i.phone2),
+          if (i.accountName.isNotEmpty)
+            Text('Name: ${i.accountName}', style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+          if (i.note.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(top: 2, right: 8),
+              child: Text(i.note, style: const TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+/// Malaaby admin edits how a venue gets paid. Returns null if cancelled.
+Future<PayoutInfo?> showPayoutInfoDialog(BuildContext context, {required String venueName, PayoutInfo? current}) {
+  var method = current?.method ?? PayoutModel.methods.first;
+  if (!PayoutModel.methods.contains(method)) method = PayoutModel.methods.first;
+  final phone = TextEditingController(text: current?.phone ?? '');
+  final phone2 = TextEditingController(text: current?.phone2 ?? '');
+  final name = TextEditingController(text: current?.accountName ?? '');
+  final note = TextEditingController(text: current?.note ?? '');
+  return showDialog<PayoutInfo>(
+    context: context,
+    builder: (ctx) => StatefulBuilder(
+      builder: (ctx, setState) => AlertDialog(
+        title: Text('How to pay $venueName'),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: method,
+                decoration: const InputDecoration(labelText: 'Payment method'),
+                items: [for (final m in PayoutModel.methods) DropdownMenuItem(value: m, child: Text(m))],
+                onChanged: (m) => setState(() => method = m ?? method),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phone,
+                keyboardType: TextInputType.phone,
+                decoration: InputDecoration(
+                  labelText: method == 'Bank transfer' ? 'Account number / IBAN' : 'Phone number',
+                ),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: phone2,
+                keyboardType: TextInputType.phone,
+                decoration: const InputDecoration(labelText: 'Second number (optional)'),
+              ),
+              const SizedBox(height: 12),
+              TextField(controller: name, decoration: const InputDecoration(labelText: 'Name on the account (optional)')),
+              const SizedBox(height: 12),
+              TextField(controller: note, decoration: const InputDecoration(labelText: 'Note (optional)', hintText: 'e.g. pay every Thursday')),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+          ElevatedButton(
+            onPressed: () => Navigator.pop(
+              ctx,
+              PayoutInfo(method: method, phone: phone.text, phone2: phone2.text, accountName: name.text, note: note.text),
+            ),
+            child: const Text('Save'),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
 /// Asks for payout details. Returns null if cancelled.
 Future<({double amount, String method, String note})?> showRecordPayoutDialog(
   BuildContext context, {
   required String venueName,
   required double suggestedAmount,
+  PayoutInfo? payoutInfo,
 }) {
   final amountCtrl = TextEditingController(
     text: suggestedAmount > 0 ? suggestedAmount.round().toString() : '',
   );
   final noteCtrl = TextEditingController();
-  var method = PayoutModel.methods.first;
+  var method = payoutInfo?.method ?? PayoutModel.methods.first;
+  if (!PayoutModel.methods.contains(method)) method = PayoutModel.methods.first;
   final formKey = GlobalKey<FormState>();
 
   return showDialog<({double amount, String method, String note})>(
@@ -375,10 +403,15 @@ Future<({double amount, String method, String note})?> showRecordPayoutDialog(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Currently owed: ${egp(suggestedAmount)}',
-                  style: const TextStyle(fontSize: 13, color: AppColors.textSecondary),
+                  'They are owed ${egp(suggestedAmount)}',
+                  style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary),
                 ),
-                const SizedBox(height: 12),
+                const SizedBox(height: 10),
+                PayoutDestination(info: payoutInfo),
+                const SizedBox(height: 14),
+                const Text('After you send it, record it here:',
+                    style: TextStyle(fontSize: 12.5, color: AppColors.textSecondary)),
+                const SizedBox(height: 6),
                 TextFormField(
                   controller: amountCtrl,
                   keyboardType: const TextInputType.numberWithOptions(decimal: true),
@@ -399,7 +432,7 @@ Future<({double amount, String method, String note})?> showRecordPayoutDialog(
                 const SizedBox(height: 12),
                 TextFormField(
                   controller: noteCtrl,
-                  decoration: const InputDecoration(labelText: 'Note (optional)', hintText: 'e.g. transfer reference'),
+                  decoration: const InputDecoration(labelText: 'Transfer reference (optional)'),
                 ),
               ],
             ),
@@ -416,7 +449,7 @@ Future<({double amount, String method, String note})?> showRecordPayoutDialog(
                 note: noteCtrl.text,
               ));
             },
-            child: const Text('Record payout'),
+            child: const Text('Record payment'),
           ),
         ],
       ),

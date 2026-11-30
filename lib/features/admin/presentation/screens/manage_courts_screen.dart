@@ -235,6 +235,7 @@ class _ManageCourtsScreenState extends State<ManageCourtsScreen> {
     String surface = existing?.surface ?? 'glass';
 
     showModalBottomSheet(
+      useRootNavigator: true, // draw above the floating tab bar
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,

@@ -33,6 +33,8 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
   Map<String, String> _venueNames = {};
   List<BookingModel> _bookings = [];
   List<PayoutModel> _payouts = [];
+  Map<String, PayoutInfo> _payoutInfo = {};
+  List<PayoutRequest> _requests = [];
 
   @override
   void initState() {
@@ -50,12 +52,16 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
         _service.venueNames(),
         _service.bookings(),
         _service.payouts(),
+        _service.payoutInfo(),
+        _service.payoutRequests(),
       ]);
       if (!mounted) return;
       setState(() {
         _venueNames = results[0] as Map<String, String>;
         _bookings = results[1] as List<BookingModel>;
         _payouts = results[2] as List<PayoutModel>;
+        _payoutInfo = results[3] as Map<String, PayoutInfo>;
+        _requests = results[4] as List<PayoutRequest>;
         _loading = false;
       });
     } catch (e) {
@@ -67,11 +73,37 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
     }
   }
 
+  List<PayoutRequest> _openRequestsFor(String venueId) =>
+      _requests.where((r) => r.venueId == venueId && r.isPending).toList();
+
+  Future<void> _editPayoutInfo(VenueLedger ledger) async {
+    final info = await showPayoutInfoDialog(
+      context,
+      venueName: ledger.venueName,
+      current: _payoutInfo[ledger.venueId],
+    );
+    if (info == null || !mounted) return;
+    try {
+      await _service.savePayoutInfo(ledger.venueId, info);
+      if (!mounted) return;
+      setState(() => _payoutInfo = {..._payoutInfo, ledger.venueId: info});
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('Saved how to pay ${ledger.venueName}')),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(friendlyError(e)), backgroundColor: AppColors.error),
+      );
+    }
+  }
+
   Future<void> _recordPayout(VenueLedger ledger) async {
     final input = await showRecordPayoutDialog(
       context,
       venueName: ledger.venueName,
       suggestedAmount: ledger.balance,
+      payoutInfo: _payoutInfo[ledger.venueId],
     );
     if (input == null || !mounted) return;
     final auth = context.read<AuthBloc>().state;
@@ -84,6 +116,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
         method: input.method,
         note: input.note,
         adminUid: auth.user.uid,
+        settlesRequestIds: [for (final r in _openRequestsFor(ledger.venueId)) r.id],
       );
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -113,6 +146,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
     );
     final totals = FinanceTotals.of(ledgers);
     final toPay = ledgers.where((l) => l.balance > 0.5).toList();
+    final openRequests = _requests.where((r) => r.isPending).toList();
     final recentPayouts = [..._payouts]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
     return RefreshIndicator(
@@ -131,6 +165,13 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
               subtitle: 'Players are waiting for their booking to be confirmed',
               onTap: () => context.go('/payments'),
             ),
+          if (openRequests.isNotEmpty)
+            _TodoCard(
+              icon: Icons.front_hand_rounded,
+              color: AppColors.warning,
+              title: '${openRequests.length} venue${openRequests.length == 1 ? ' asks' : 's ask'} to be paid',
+              subtitle: openRequests.map((r) => '${r.venueName} · ${egp(r.amount)}').join('\n'),
+            ),
           if (toPay.isNotEmpty)
             _TodoCard(
               icon: Icons.payments_rounded,
@@ -138,7 +179,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
               title: 'Pay ${toPay.length} venue${toPay.length == 1 ? '' : 's'} · ${egp(totals.owedToVenues)}',
               subtitle: 'Send the money, then tap "Pay" below to record it',
             ),
-          if (totals.pendingReviews == 0 && toPay.isEmpty)
+          if (totals.pendingReviews == 0 && toPay.isEmpty && openRequests.isEmpty)
             const _TodoCard(
               icon: Icons.check_circle_rounded,
               color: AppColors.success,
@@ -166,6 +207,9 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
             for (final l in ledgers)
               _VenueRow(
                 ledger: l,
+                payoutInfo: _payoutInfo[l.venueId],
+                requested: _openRequestsFor(l.venueId).fold(0.0, (s, r) => s + r.amount),
+                onEditInfo: () => _editPayoutInfo(l),
                 onPay: () => _recordPayout(l),
                 onOpen: () => context.push('/admin/finance/venue/${l.venueId}'),
               ),
@@ -271,10 +315,20 @@ class _BigNumber extends StatelessWidget {
 
 class _VenueRow extends StatelessWidget {
   final VenueLedger ledger;
+  final PayoutInfo? payoutInfo;
+  final double requested; // open payout requests from the owner
+  final VoidCallback onEditInfo;
   final VoidCallback onPay;
   final VoidCallback onOpen;
 
-  const _VenueRow({required this.ledger, required this.onPay, required this.onOpen});
+  const _VenueRow({
+    required this.ledger,
+    required this.payoutInfo,
+    required this.requested,
+    required this.onEditInfo,
+    required this.onPay,
+    required this.onOpen,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -313,6 +367,31 @@ class _VenueRow extends StatelessWidget {
                           fontSize: 13,
                           fontWeight: FontWeight.w700,
                           color: owes ? AppColors.primary : AppColors.success,
+                        ),
+                      ),
+                      const SizedBox(height: 4),
+                      if (requested > 0)
+                        Container(
+                          margin: const EdgeInsets.only(bottom: 4),
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                          decoration: BoxDecoration(
+                            color: AppColors.warning.withValues(alpha: 0.25),
+                            borderRadius: BorderRadius.circular(8),
+                          ),
+                          child: Text('Asked for ${egp(requested)}',
+                              style: const TextStyle(fontSize: 11.5, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                        ),
+                      GestureDetector(
+                        onTap: onEditInfo,
+                        child: Text(
+                          payoutInfo == null || payoutInfo!.isEmpty
+                              ? '+ Add how to pay them'
+                              : payoutInfo!.summary,
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w600,
+                            color: payoutInfo == null || payoutInfo!.isEmpty ? AppColors.secondary : AppColors.textSecondary,
+                          ),
                         ),
                       ),
                     ],

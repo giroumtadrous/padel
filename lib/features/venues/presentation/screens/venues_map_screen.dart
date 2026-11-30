@@ -38,7 +38,6 @@ class _VenuesMapScreenState extends State<VenuesMapScreen> with TickerProviderSt
   final _searchFocus = FocusNode();
   final _pageController = PageController(viewportFraction: 0.88);
 
-  final Set<VenueFilter> _filters = {};
   String _query = '';
 
   LatLng? _userLocation;
@@ -224,23 +223,15 @@ class _VenuesMapScreenState extends State<VenuesMapScreen> with TickerProviderSt
     }
   }
 
-  void _toggleFilter(VenueFilter f) {
-    setState(() {
-      _filters.contains(f) ? _filters.remove(f) : _filters.add(f);
-      _selectedVenueId = null;
-    });
-    if (_pageController.hasClients) _pageController.jumpToPage(0);
-  }
-
   List<VenueModel> _visibleVenues(List<VenueModel> all) {
     final q = _query.trim().toLowerCase();
-    var list = all.where((v) => v.hasLocation).where((v) {
+    final list = all.where((v) => v.hasLocation).where((v) {
       if (q.isEmpty) return true;
       return v.name.toLowerCase().contains(q) ||
           v.city.toLowerCase().contains(q) ||
           v.address.toLowerCase().contains(q);
     });
-    final filtered = applyVenueFilters(list, _filters);
+    final filtered = list.toList();
     if (_userLocation != null) {
       filtered.sort((a, b) => _distanceTo(a)!.compareTo(_distanceTo(b)!));
     } else {
@@ -314,13 +305,6 @@ class _VenuesMapScreenState extends State<VenuesMapScreen> with TickerProviderSt
                               _selectVenue(v, visible);
                             },
                           ),
-                        )
-                      else
-                        VenueFilterBar(
-                          selected: _filters,
-                          onToggle: _toggleFilter,
-                          padding: const EdgeInsets.symmetric(horizontal: 12),
-                          overMap: true,
                         ),
                       if (!showSuggestions && _locationError != null)
                         Padding(
@@ -390,7 +374,6 @@ class _VenuesMapScreenState extends State<VenuesMapScreen> with TickerProviderSt
                               _searchCtrl.clear();
                               setState(() {
                                 _query = '';
-                                _filters.clear();
                               });
                             },
                           ),
@@ -991,7 +974,7 @@ class _NoResultsCard extends StatelessWidget {
           const SizedBox(width: 12),
           const Expanded(
             child: Text(
-              'No courts match your search or filters.',
+              'No courts match your search.',
               style: TextStyle(fontSize: 14, color: AppColors.textPrimary, fontWeight: FontWeight.w600),
             ),
           ),

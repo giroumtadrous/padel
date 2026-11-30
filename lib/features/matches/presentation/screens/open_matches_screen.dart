@@ -76,6 +76,7 @@ class _OpenMatchesScreenState extends State<OpenMatchesScreen> {
     double max = _filterMax ?? AppConstants.maxSkillLevel;
 
     showModalBottomSheet(
+      useRootNavigator: true, // draw above the floating tab bar
       context: context,
       backgroundColor: AppColors.surface,
       shape: const RoundedRectangleBorder(

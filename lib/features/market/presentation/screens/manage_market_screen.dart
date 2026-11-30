@@ -104,6 +104,7 @@ class _ManageMarketScreenState extends State<ManageMarketScreen> {
     String category = 'racket';
 
     showModalBottomSheet(
+      useRootNavigator: true, // draw above the floating tab bar
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,

@@ -18,6 +18,7 @@ final _timeFmt = DateFormat('HH:mm');
 /// and how much cash to collect.
 void showVenueBookingSheet(BuildContext context, BookingModel booking, {required String venueId}) {
   showModalBottomSheet(
+    useRootNavigator: true, // draw above the floating tab bar
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.surface,

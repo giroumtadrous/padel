@@ -167,6 +167,7 @@ bool _isActionError(BookingState previous, BookingState current) =>
 
 void showBookingDetails(BuildContext context, BookingModel booking, {bool justBooked = false}) {
   showModalBottomSheet(
+    useRootNavigator: true, // draw above the floating tab bar
     context: context,
     isScrollControlled: true,
     backgroundColor: AppColors.surface,

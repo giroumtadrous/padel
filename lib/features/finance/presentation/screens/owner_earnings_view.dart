@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:intl/intl.dart';
 import 'package:padel/core/constants/app_colors.dart';
 import 'package:padel/core/errors/friendly_error.dart';
 import 'package:padel/core/widgets/app_error_view.dart';
@@ -11,12 +12,14 @@ import 'package:padel/features/finance/data/models/payout_model.dart';
 import 'package:padel/features/finance/data/services/finance_service.dart';
 import 'package:padel/features/finance/domain/venue_ledger.dart';
 import 'package:padel/features/finance/presentation/widgets/finance_widgets.dart';
-import 'package:intl/intl.dart';
 
-/// Earnings dashboard for venue owners: what Malaaby owes them, what their
-/// courts made, payouts received and every game behind the numbers.
+final _dayFmt = DateFormat('d MMM');
+
+/// Venue owner's money screen, kept deliberately short:
+/// what Malaaby owes you · ask for it · where it's sent · what you received.
 ///
-/// Admins reuse it for a single venue ([showAdminActions]) to record payouts.
+/// Malaaby admins reuse it for one venue ([showAdminActions]) to record
+/// payments and edit the venue's payment details.
 class OwnerEarningsView extends StatefulWidget {
   final List<String> venueIds;
   final bool showAdminActions;
@@ -37,14 +40,16 @@ class OwnerEarningsView extends StatefulWidget {
 
 class _OwnerEarningsViewState extends State<OwnerEarningsView> {
   late final FinanceService _service = widget.service ?? FinanceService();
-  FinancePeriod _period = FinancePeriod.thisMonth;
   String? _venueFilter; // null = all venues
 
   bool _loading = true;
+  bool _busy = false;
   String? _error;
   Map<String, String> _venueNames = {};
   List<BookingModel> _bookings = [];
   List<PayoutModel> _payouts = [];
+  Map<String, PayoutInfo> _payoutInfo = {};
+  List<PayoutRequest> _requests = [];
 
   @override
   void initState() {
@@ -54,7 +59,7 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
 
   Future<void> _load() async {
     setState(() {
-      _loading = _bookings.isEmpty;
+      _loading = _venueNames.isEmpty;
       _error = null;
     });
     try {
@@ -62,12 +67,16 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
         _service.venueNames(widget.venueIds),
         _service.bookings(widget.venueIds),
         _service.payouts(widget.venueIds),
+        _service.payoutInfo(widget.venueIds),
+        _service.payoutRequests(widget.venueIds),
       ]);
       if (!mounted) return;
       setState(() {
         _venueNames = results[0] as Map<String, String>;
         _bookings = results[1] as List<BookingModel>;
         _payouts = results[2] as List<PayoutModel>;
+        _payoutInfo = results[3] as Map<String, PayoutInfo>;
+        _requests = results[4] as List<PayoutRequest>;
         _loading = false;
       });
     } catch (e) {
@@ -79,11 +88,52 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
     }
   }
 
+  void _snack(String text, {bool error = false}) {
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(text), backgroundColor: error ? AppColors.error : null),
+    );
+  }
+
+  Future<void> _requestPayment(VenueLedger ledger) async {
+    final auth = context.read<AuthBloc>().state;
+    if (auth is! AuthAuthenticated) return;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Request payment?'),
+        content: Text('Ask Malaaby to send you ${egp(ledger.balance)}.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          ElevatedButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Request')),
+        ],
+      ),
+    );
+    if (ok != true || !mounted) return;
+    setState(() => _busy = true);
+    try {
+      await _service.requestPayout(
+        venueId: ledger.venueId,
+        venueName: ledger.venueName,
+        amount: ledger.balance,
+        uid: auth.user.uid,
+        name: auth.user.displayName,
+      );
+      if (!mounted) return;
+      _snack('Request sent — Malaaby will send your money soon.');
+      await _load();
+    } catch (e) {
+      if (mounted) _snack(friendlyError(e), error: true);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   Future<void> _recordPayout(VenueLedger ledger) async {
     final input = await showRecordPayoutDialog(
       context,
       venueName: ledger.venueName,
       suggestedAmount: ledger.balance,
+      payoutInfo: _payoutInfo[ledger.venueId],
     );
     if (input == null || !mounted) return;
     final auth = context.read<AuthBloc>().state;
@@ -96,17 +146,28 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
         method: input.method,
         note: input.note,
         adminUid: auth.user.uid,
+        settlesRequestIds: [
+          for (final r in _requests)
+            if (r.venueId == ledger.venueId && r.isPending) r.id,
+        ],
       );
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('Recorded ${egp(input.amount)} to ${ledger.venueName}')),
-      );
+      _snack('Recorded ${egp(input.amount)} to ${ledger.venueName}');
       _load();
     } catch (e) {
+      if (mounted) _snack(friendlyError(e), error: true);
+    }
+  }
+
+  Future<void> _editPayoutInfo(VenueLedger ledger) async {
+    final info = await showPayoutInfoDialog(context, venueName: ledger.venueName, current: _payoutInfo[ledger.venueId]);
+    if (info == null || !mounted) return;
+    try {
+      await _service.savePayoutInfo(ledger.venueId, info);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(friendlyError(e)), backgroundColor: AppColors.error),
-      );
+      setState(() => _payoutInfo = {..._payoutInfo, ledger.venueId: info});
+    } catch (e) {
+      if (mounted) _snack(friendlyError(e), error: true);
     }
   }
 
@@ -122,25 +183,18 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
       );
     }
 
-    final now = DateTime.now();
     final names = _venueFilter == null ? _venueNames : {_venueFilter!: _venueNames[_venueFilter!] ?? ''};
     final ledgers = VenueLedger.build(
       venueNames: names,
       bookings: _bookings,
       payouts: _payouts,
-      period: _period,
-      now: now,
+      period: FinancePeriod.allTime,
+      now: DateTime.now(),
     );
-    double sum(double Function(VenueLedger) f) => ledgers.fold(0.0, (s, l) => s + f(l));
-
-    final balance = sum((l) => l.balance);
-    final upcoming = sum((l) => l.upcoming);
-    final games = sum((l) => l.games.toDouble()).round();
-    final hours = sum((l) => l.hours);
-    final pending = ledgers.fold(0, (s, l) => s + l.pendingReviews);
+    final single = ledgers.length == 1 ? ledgers.single : null;
+    final balance = ledgers.fold(0.0, (s, l) => s + l.balance);
     final payouts = [for (final l in ledgers) ...l.payouts]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-    final gameList = [for (final l in ledgers) ...l.periodBookings]..sort((a, b) => b.startTime.compareTo(a.startTime));
-    final last = payouts.isEmpty ? null : payouts.first;
+    final openRequest = _requests.where((r) => r.isPending && names.containsKey(r.venueId)).firstOrNull;
     final admin = widget.showAdminActions;
 
     return RefreshIndicator(
@@ -162,100 +216,75 @@ class _OwnerEarningsViewState extends State<OwnerEarningsView> {
             const SizedBox(height: 14),
           ],
 
-          // 1. The one number that matters.
+          // 1. What Malaaby owes — and the one action.
           BalanceHeroCard(
             label: admin ? 'Malaaby owes this venue' : 'Malaaby owes you',
             amount: balance,
             details: [
-              last != null
-                  ? 'Last payment: ${egp(last.amount)} on ${DateFormat('d MMM').format(last.createdAt)}'
-                  : 'No payments yet',
-              if (upcoming > 0) '${egp(upcoming)} more after upcoming games are played',
+              if (payouts.isNotEmpty) 'Last payment: ${egp(payouts.first.amount)} on ${_dayFmt.format(payouts.first.createdAt)}',
+              if (openRequest != null)
+                '${admin ? 'They asked' : 'You asked'} for ${egp(openRequest.amount)} on ${_dayFmt.format(openRequest.createdAt)}',
             ],
-            action: admin && ledgers.length == 1
-                ? ElevatedButton.icon(
-                    onPressed: () => _recordPayout(ledgers.single),
-                    icon: const Icon(Icons.payments_rounded, size: 18),
-                    label: const Text('Record a payment to this venue'),
-                  )
-                : null,
+            action: _heroAction(single, openRequest, balance, admin),
           ),
-          if (pending > 0) ...[
-            const SizedBox(height: 10),
-            InfoNote(
-              '$pending new booking${pending == 1 ? ' is' : 's are'} waiting for Malaaby to confirm '
-              'the player\'s payment. ${pending == 1 ? 'It counts' : 'They count'} once confirmed.',
-            ),
+
+          // 2. Where the money goes.
+          if (single != null) ...[
+            FinanceSectionTitle(admin ? 'How to pay them' : 'Malaaby sends your money to'),
+            if (!admin && (_payoutInfo[single.venueId]?.isEmpty ?? true))
+              const InfoNote('Malaaby hasn\'t saved your payment details yet. Contact Malaaby to add your InstaPay or wallet number.')
+            else
+              PayoutDestination(
+                info: _payoutInfo[single.venueId],
+                onEdit: admin ? () => _editPayoutInfo(single) : null,
+              ),
           ],
 
-          // 2. A few plain numbers for the chosen period.
-          FinanceSectionTitle(_period.label),
-          PeriodChips(selected: _period, onChanged: (p) => setState(() => _period = p)),
-          const SizedBox(height: 12),
-          _SimpleSummary(rows: [
-            ('Games played', '$games${hours > 0 ? ' · ${NumberFormat('0.#').format(hours)} h' : ''}', Icons.sports_tennis_rounded),
-            ('Paid in the app — Malaaby sends you', egp(sum((l) => l.onlineForVenue)), Icons.phone_iphone_rounded),
-            ('Paid to you in cash', egp(sum((l) => l.cashAtVenue)), Icons.payments_outlined),
-            if (admin) ('Malaaby booking fees', egp(sum((l) => l.appFees)), Icons.account_balance_rounded),
-          ]),
-          const SizedBox(height: 8),
-          const Text(
-            'For every game, the player pays half in the app (Malaaby sends it to you) '
-            'and half to you in cash.',
-            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
-          ),
-
-          // 3. History.
-          FinanceSectionTitle(admin ? 'Payments sent' : 'Payments from Malaaby'),
+          // 3. Money received.
+          FinanceSectionTitle(admin ? 'Payments sent' : 'Payments you received'),
           if (payouts.isEmpty)
             const Text('None yet.', style: TextStyle(color: AppColors.textSecondary))
           else
             for (final p in payouts) PayoutTile(p, showVenue: _venueNames.length > 1),
-          FinanceSectionTitle('Games · ${_period.label.toLowerCase()}'),
-          if (gameList.isEmpty)
-            const Text('No paid games in this period.', style: TextStyle(color: AppColors.textSecondary))
-          else
-            for (final b in gameList) GameEarningTile(b, now: now, showFee: admin),
+
+          const SizedBox(height: 16),
+          const Text(
+            'Players pay half the court price in the app — Malaaby sends it to you. '
+            'They pay you the other half in cash.',
+            style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
+          ),
         ],
       ),
     );
   }
-}
 
-/// A short list of label → value rows in one card (easier to read than tiles).
-class _SimpleSummary extends StatelessWidget {
-  final List<(String, String, IconData)> rows;
-  const _SimpleSummary({required this.rows});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(16),
-        border: Border.all(color: AppColors.border),
-      ),
-      child: Column(
+  Widget? _heroAction(VenueLedger? single, PayoutRequest? openRequest, double balance, bool admin) {
+    if (single == null) {
+      return const Text('Pick a venue above to request a payment.',
+          style: TextStyle(color: Colors.white70, fontSize: 12.5));
+    }
+    if (admin) {
+      return ElevatedButton.icon(
+        onPressed: () => _recordPayout(single),
+        icon: const Icon(Icons.payments_rounded, size: 18),
+        label: const Text('Record a payment'),
+      );
+    }
+    if (openRequest != null) {
+      return const Row(
         children: [
-          for (var i = 0; i < rows.length; i++) ...[
-            if (i > 0) const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.symmetric(vertical: 12),
-              child: Row(
-                children: [
-                  Icon(rows[i].$3, size: 20, color: AppColors.navy),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(rows[i].$1, style: const TextStyle(fontSize: 14, color: AppColors.textPrimary)),
-                  ),
-                  Text(rows[i].$2, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-                ],
-              ),
-            ),
-          ],
+          Icon(Icons.hourglass_top_rounded, size: 18, color: Colors.white),
+          SizedBox(width: 6),
+          Text('Waiting for Malaaby to send it',
+              style: TextStyle(color: Colors.white, fontWeight: FontWeight.w700)),
         ],
-      ),
+      );
+    }
+    if (balance <= 0.5) return null;
+    return ElevatedButton.icon(
+      onPressed: _busy ? null : () => _requestPayment(single),
+      icon: const Icon(Icons.front_hand_rounded, size: 18),
+      label: const Text('Request payment'),
     );
   }
 }

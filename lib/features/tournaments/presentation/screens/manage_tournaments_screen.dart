@@ -118,6 +118,7 @@ class _ManageTournamentsScreenState extends State<ManageTournamentsScreen> {
     double maxSkill = 7.0;
 
     showModalBottomSheet(
+      useRootNavigator: true, // draw above the floating tab bar
       context: context,
       isScrollControlled: true,
       backgroundColor: AppColors.surface,
