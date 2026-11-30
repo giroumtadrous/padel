@@ -115,6 +115,19 @@ service cloud.firestore {
       allow delete: if false;
     }
 
+    // ── Slot alerts ("notify me when this taken slot is free") ──────────────
+    // Each player manages their own; a Cloud Function reads them when a slot
+    // frees up, notifies the players and deletes the alerts.
+    match /slotAlerts/{alertId} {
+      allow read, delete: if request.auth != null &&
+                             resource.data.userId == request.auth.uid;
+      allow create: if request.auth != null &&
+                       request.resource.data.userId == request.auth.uid &&
+                       alertId == request.auth.uid + '_' + request.resource.data.venueId +
+                                  '_' + request.resource.data.slotId;
+      allow update: if false;
+    }
+
     // ── Payouts (money Malaaby sent to a venue owner) ───────────────────────
     // Recorded only by Malaaby admins; a venue's owners can read their own.
     // Immutable once written — mistakes are corrected by an admin deleting it.

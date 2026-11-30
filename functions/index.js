@@ -13,6 +13,8 @@
  *   • notifyVenueOnNewBooking   — tells venue owners / court admins about a
  *                                 new booking (and when a deposit needs review).
  *   • notifyVenueOnCancellation — tells them when a player cancels.
+ *   • notifySlotWatchers        — tells players who tapped "Notify" on a taken
+ *                                 slot that it is free again.
  *
  * Payment approved / rejected notifications are already written by the app
  * (BookingService.verifyPayment) and are pushed by the same trigger.
@@ -34,6 +36,8 @@ const {
   newBookingMessage,
   paymentReviewMessage,
   payoutRequestMessage,
+  slotFreeMessage,
+  slotBecameFree,
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,
@@ -229,3 +233,44 @@ exports.notifyVenueOnCancellation = onDocumentUpdated('bookings/{bookingId}', as
   const count = await notifyManagers(booking, event.params.bookingId, cancelledBookingMessage(booking));
   logger.info('Cancellation alert', { bookingId: event.params.bookingId, managers: count });
 });
+
+// ── "Notify me when it's free" ─────────────────────────────────────────────
+
+exports.notifySlotWatchers = onDocumentUpdated(
+  'venues/{venueId}/courts/{courtId}/slots/{date}/times/{slotId}',
+  async (event) => {
+    const before = event.data?.before?.data();
+    const after = event.data?.after?.data();
+    if (!slotBecameFree(before, after)) return;
+
+    const { venueId, date, slotId } = event.params;
+    const alerts = await db.collection('slotAlerts')
+      .where('venueId', '==', venueId)
+      .where('slotId', '==', slotId)
+      .get();
+    if (alerts.empty) return;
+
+    const startTime = toBooking(after).startTime;
+    const stillAhead = startTime instanceof Date && startTime.getTime() > Date.now();
+    const batch = db.batch();
+    for (const doc of alerts.docs) {
+      const alert = { ...doc.data(), venueId, date };
+      if (stillAhead) {
+        const msg = slotFreeMessage(alert, startTime);
+        batch.set(db.collection('notifications').doc(), {
+          userId: alert.userId,
+          title: msg.title,
+          message: msg.message,
+          type: msg.type,
+          route: msg.route,
+          bookingId: null,
+          read: false,
+          createdAt: FieldValue.serverTimestamp(),
+        });
+      }
+      batch.delete(doc.ref);
+    }
+    await batch.commit();
+    logger.info('Slot free alert', { venueId, slotId, players: alerts.size, notified: stillAhead });
+  },
+);

@@ -10,6 +10,7 @@ import 'package:padel/features/auth/presentation/bloc/auth_bloc.dart';
 import 'package:padel/features/auth/presentation/bloc/auth_state.dart';
 import 'package:padel/features/booking/data/models/time_slot_model.dart';
 import 'package:padel/features/booking/data/services/booking_service.dart';
+import 'package:padel/features/booking/data/services/slot_alert_service.dart';
 import 'package:padel/features/booking/presentation/bloc/booking_bloc.dart';
 import 'package:padel/features/booking/presentation/bloc/booking_event.dart';
 import 'package:padel/features/booking/presentation/bloc/booking_state.dart';
@@ -23,14 +24,17 @@ import 'package:padel/features/venues/presentation/widgets/venue_filters.dart';
 
 class VenueDetailScreen extends StatefulWidget {
   final String venueId;
-  const VenueDetailScreen({super.key, required this.venueId});
+
+  /// Day to open on (e.g. from a "slot is free" notification).
+  final DateTime? initialDate;
+  const VenueDetailScreen({super.key, required this.venueId, this.initialDate});
 
   @override
   State<VenueDetailScreen> createState() => _VenueDetailScreenState();
 }
 
 class _VenueDetailScreenState extends State<VenueDetailScreen> {
-  DateTime _selectedDate = DateTime.now();
+  late DateTime _selectedDate = _startDate();
   CourtModel? _selectedCourt;
   final List<TimeSlotModel> _selectedSlots = [];
 
@@ -38,6 +42,10 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   // live stream — good enough for browsing/picking; the actual hold/confirm
   // step still re-validates availability atomically server-side).
   Map<String, List<TimeSlotModel>> _slotsByCourt = {};
+
+  /// Taken slots (ids) the player asked to be told about when they free up.
+  Set<String> _alertSlotIds = {};
+  final _alerts = SlotAlertService();
   bool _gridLoading = false;
   String? _loadedForDateKey;
 
@@ -45,6 +53,14 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
   static final _dateDayFmt = DateFormat('d');
   static final _timeFmt = DateFormat('HH:mm');
   static final _dateKeyFmt = DateFormat('yyyy-MM-dd');
+
+  DateTime _startDate() {
+    final now = DateTime.now();
+    final d = widget.initialDate;
+    final today = DateTime(now.year, now.month, now.day);
+    if (d == null || d.isBefore(today) || d.difference(today).inDays > 13) return now;
+    return d;
+  }
 
   @override
   void initState() {
@@ -375,9 +391,16 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
               openingHour: venue.openingHour,
               closingHour: venue.closingHour,
             );
+        final uid = _currentUserId(context);
+        final alerts = uid == null
+            ? <String>{}
+            : await _alerts
+                .watchedSlotIds(uid: uid, venueId: venue.id, date: key)
+                .catchError((_) => <String>{});
         if (!mounted) return;
         setState(() {
           _slotsByCourt = result;
+          _alertSlotIds = alerts;
           _loadedForDateKey = key;
           _gridLoading = false;
         });
@@ -417,7 +440,8 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
           ),
           const SizedBox(height: 4),
           const Text(
-            'Each slot is 30 minutes — tap more than one in a row for a longer game.',
+            'Each slot is 30 minutes — tap more than one in a row for a longer game. '
+            'Tap a taken slot to be notified if it frees up.',
             style: TextStyle(fontSize: 12, color: AppColors.textSecondary),
           ),
           const SizedBox(height: 12),
@@ -427,22 +451,17 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
               child: Text('No slots for this day. Try another date.', style: TextStyle(color: AppColors.textSecondary)),
             )
           else
-            for (final court in courts) _buildCourtCard(court),
+            for (final court in courts) _buildCourtCard(venue, court),
         ],
       ),
     );
   }
 
-  /// One court: its slots grouped into Morning / Afternoon / Evening.
-  Widget _buildCourtCard(CourtModel court) {
+  /// One court: all its slots, one after another.
+  Widget _buildCourtCard(VenueModel venue, CourtModel court) {
     final slots = [...(_slotsByCourt[court.id] ?? const <TimeSlotModel>[])]
       ..sort((a, b) => a.startTime.compareTo(b.startTime));
     if (slots.isEmpty) return const SizedBox.shrink();
-    final groups = <(String, IconData, List<TimeSlotModel>)>[
-      ('Morning', Icons.wb_twilight_rounded, slots.where((s) => s.startTime.hour < 12).toList()),
-      ('Afternoon', Icons.wb_sunny_rounded, slots.where((s) => s.startTime.hour >= 12 && s.startTime.hour < 17).toList()),
-      ('Evening', Icons.nights_stay_rounded, slots.where((s) => s.startTime.hour >= 17).toList()),
-    ];
     return Container(
       margin: const EdgeInsets.only(bottom: 14),
       padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
@@ -471,39 +490,44 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                   style: const TextStyle(fontSize: 12, color: AppColors.textSecondary, fontWeight: FontWeight.w600)),
             ],
           ),
-          for (final (label, icon, list) in groups)
-            if (list.isNotEmpty) ...[
-              const SizedBox(height: 12),
-              Row(
-                children: [
-                  Icon(icon, size: 15, color: AppColors.textSecondary),
-                  const SizedBox(width: 5),
-                  Text(label, style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: AppColors.textSecondary)),
-                ],
-              ),
-              const SizedBox(height: 8),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [for (final s in list) _buildSlotChip(court, s)],
-              ),
-            ],
+          const SizedBox(height: 12),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [for (final s in slots) _buildSlotChip(venue, court, s)],
+          ),
           const SizedBox(height: 8),
         ],
       ),
     );
   }
 
-  Widget _buildSlotChip(CourtModel court, TimeSlotModel slot) {
+  Widget _buildSlotChip(VenueModel venue, CourtModel court, TimeSlotModel slot) {
     final isSelected = _selectedSlots.any((s) => s.id == slot.id);
     final isPast = slot.startTime.isBefore(DateTime.now());
     final isBooked = slot.status == SlotStatus.booked ||
         slot.status == SlotStatus.maintenance ||
         (slot.status == SlotStatus.held && slot.heldBy != _currentUserId(context));
     final isUnavailable = isBooked || isPast;
+    // Taken but still ahead: the player can ask to be told if it frees up.
+    final canAlert = isBooked && !isPast;
+    final alertOn = canAlert && _alertSlotIds.contains(slot.id);
+
+    final Color subColor;
+    if (isSelected) {
+      subColor = Colors.white70;
+    } else if (alertOn) {
+      subColor = AppColors.secondary;
+    } else if (canAlert) {
+      subColor = AppColors.textSecondary;
+    } else {
+      subColor = AppColors.textHint;
+    }
 
     return GestureDetector(
-      onTap: isUnavailable ? null : () => _toggleSlot(court, slot),
+      onTap: canAlert
+          ? () => _toggleAlert(venue, court, slot)
+          : (isUnavailable ? null : () => _toggleSlot(court, slot)),
       child: AnimatedContainer(
         duration: const Duration(milliseconds: 160),
         width: 74,
@@ -513,7 +537,11 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
           color: isSelected ? null : (isUnavailable ? AppColors.cardElevated : AppColors.card),
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: isSelected ? Colors.transparent : (isUnavailable ? AppColors.cardElevated : AppColors.divider),
+            color: isSelected
+                ? Colors.transparent
+                : alertOn
+                    ? AppColors.secondary
+                    : (isUnavailable ? AppColors.cardElevated : AppColors.divider),
           ),
         ),
         child: Column(
@@ -527,18 +555,61 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
                 decoration: isBooked && !isSelected ? TextDecoration.lineThrough : null,
               ),
             ),
-            Text(
-              isBooked ? 'Taken' : (isPast ? 'Passed' : 'EGP ${slot.price.toInt()}'),
-              style: TextStyle(
-                fontSize: 10.5,
-                fontWeight: FontWeight.w600,
-                color: isSelected ? Colors.white70 : AppColors.textHint,
+            if (canAlert)
+              Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    alertOn ? Icons.notifications_active_rounded : Icons.notifications_none_rounded,
+                    size: 12,
+                    color: subColor,
+                  ),
+                  const SizedBox(width: 2),
+                  Text(
+                    alertOn ? 'On' : 'Notify',
+                    style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: subColor),
+                  ),
+                ],
+              )
+            else
+              Text(
+                isPast ? 'Passed' : 'EGP ${slot.price.toInt()}',
+                style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w600, color: subColor),
               ),
-            ),
           ],
         ),
       ),
     );
+  }
+
+  /// Turns the "tell me when it's free" alert for a taken slot on or off.
+  Future<void> _toggleAlert(VenueModel venue, CourtModel court, TimeSlotModel slot) async {
+    final uid = _currentUserId(context);
+    if (uid == null) return;
+    final on = !_alertSlotIds.contains(slot.id);
+    final messenger = ScaffoldMessenger.of(context);
+    setState(() => _alertSlotIds = on ? {..._alertSlotIds, slot.id} : ({..._alertSlotIds}..remove(slot.id)));
+    try {
+      if (on) {
+        await _alerts.watch(uid: uid, slot: slot, venueName: venue.name, courtName: court.name);
+      } else {
+        await _alerts.unwatch(uid: uid, venueId: slot.venueId, slotId: slot.id);
+      }
+      messenger
+        ..hideCurrentSnackBar()
+        ..showSnackBar(SnackBar(
+          content: Text(on
+              ? "We'll notify you if ${court.name} at ${_timeFmt.format(slot.startTime)} becomes free."
+              : 'Alert turned off.'),
+        ));
+    } catch (_) {
+      if (!mounted) return;
+      setState(() => _alertSlotIds = on ? ({..._alertSlotIds}..remove(slot.id)) : {..._alertSlotIds, slot.id});
+      messenger.showSnackBar(const SnackBar(
+        content: Text("Couldn't update the alert. Please try again."),
+        backgroundColor: AppColors.error,
+      ));
+    }
   }
 
   String? _currentUserId(BuildContext context) {

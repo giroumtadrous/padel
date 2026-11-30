@@ -102,3 +102,21 @@ test('admins hear about payout requests', () => {
   assert.equal(msg.route, '/admin');
   assert.match(msg.message, /Smash Padel Club asks for EGP 1,250/);
 });
+
+test('slotBecameFree: only taken → available', () => {
+  assert.equal(m.slotBecameFree({ status: 'booked' }, { status: 'available' }), true);
+  assert.equal(m.slotBecameFree({ status: 'held' }, { status: 'available' }), true);
+  assert.equal(m.slotBecameFree({ status: 'available' }, { status: 'available' }), false);
+  assert.equal(m.slotBecameFree({ status: 'available' }, { status: 'booked' }), false);
+  assert.equal(m.slotBecameFree(undefined, { status: 'available' }), false);
+});
+
+test('slotFreeMessage opens the venue on that day', () => {
+  const msg = m.slotFreeMessage(
+    { venueId: 'v1', date: '2026-11-29', courtName: 'Court 1', venueName: 'Smash Padel Club' },
+    inMinutes(120),
+  );
+  assert.equal(msg.type, 'slot_free');
+  assert.equal(msg.route, '/venues/v1?date=2026-11-29');
+  assert.match(msg.message, /Court 1 · Smash Padel Club · Sun 29 Nov at 20:00 is available again/);
+});

@@ -222,7 +222,10 @@ class AppRouter {
                           create: (ctx) =>
                               VenuesBloc(venueService: ctx.read<VenueService>())
                                 ..add(LoadVenueDetail(venueId)),
-                          child: VenueDetailScreen(venueId: venueId),
+                          child: VenueDetailScreen(
+                            venueId: venueId,
+                            initialDate: DateTime.tryParse(state.uri.queryParameters['date'] ?? ''),
+                          ),
                         );
                       },
                     ),

@@ -172,6 +172,8 @@ class NotificationBell extends StatelessWidget {
         return (Icons.event_available_rounded, AppColors.secondary);
       case 'payout':
         return (Icons.payments_rounded, AppColors.success);
+      case 'slot_free':
+        return (Icons.notifications_active_rounded, AppColors.success);
       case 'payout_request':
         return (Icons.front_hand_rounded, AppColors.warning);
       default:

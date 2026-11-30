@@ -3,7 +3,7 @@
 import { readFileSync } from 'node:fs';
 import { test, before, after, beforeEach } from 'node:test';
 import { initializeTestEnvironment, assertSucceeds, assertFails } from '@firebase/rules-unit-testing';
-import { doc, setDoc, updateDoc, getDoc, getDocs, query, where, writeBatch, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
+import { doc, setDoc, updateDoc, getDoc, getDocs, query, where, writeBatch, deleteDoc, collection, serverTimestamp, Timestamp } from 'firebase/firestore';
 
 let env;
 before(async () => {
@@ -185,3 +185,24 @@ test('owner can list their venue\'s requests', () =>
   assertSucceeds(getDocs(query(collection(dbAs('owner'), 'payoutRequests'), where('venueId', '==', 'v1')))));
 test('players cannot list payout requests', () =>
   assertFails(getDocs(query(collection(dbAs('player'), 'payoutRequests'), where('venueId', '==', 'v1')))));
+
+// ── Slot alerts ("notify me when it's free") ──────────────────────────────
+const alert = (over = {}) => ({ userId: 'player', venueId: 'v1', courtId: 'c1', date: '2026-12-01', slotId: 'c1_2026-12-01_1800', createdAt: serverTimestamp(), ...over });
+const alertPath = 'slotAlerts/player_v1_c1_2026-12-01_1800';
+test('player can turn on an alert for a taken slot', () =>
+  assertSucceeds(setDoc(doc(dbAs('player'), alertPath), alert())));
+test('player cannot create an alert for someone else', () =>
+  assertFails(setDoc(doc(dbAs('otherOwner'), alertPath), alert())));
+test('alert id must match the player, venue and slot', () =>
+  assertFails(setDoc(doc(dbAs('player'), 'slotAlerts/player_v1_other'), alert())));
+test('player can list and delete their own alerts', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), alertPath), alert()));
+  const db = dbAs('player');
+  await assertSucceeds(getDocs(query(collection(db, 'slotAlerts'), where('userId', '==', 'player'), where('venueId', '==', 'v1'), where('date', '==', '2026-12-01'))));
+  await assertSucceeds(deleteDoc(doc(db, alertPath)));
+});
+test('others cannot read or delete a player\'s alert', async () => {
+  await env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), alertPath), alert()));
+  await assertFails(getDoc(doc(dbAs('owner'), alertPath)));
+  await assertFails(deleteDoc(doc(dbAs('owner'), alertPath)));
+});

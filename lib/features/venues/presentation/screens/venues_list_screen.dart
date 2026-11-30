@@ -276,34 +276,10 @@ class _VenuesListScreenState extends State<VenuesListScreen> {
 
   Widget _buildBody(BuildContext context, List<VenueModel> venues) {
     final browsing = _searchCtrl.text.trim().isEmpty;
-    final topRated = ([...venues]..sort((a, b) => b.rating.compareTo(a.rating)))
-        .where((v) => v.reviewCount > 0)
-        .take(6)
-        .toList();
     return ListView(
       padding: EdgeInsets.fromLTRB(0, 0, 0, 24 + MediaQuery.paddingOf(context).bottom),
       children: [
         if (browsing) const _NextGameCard(),
-        if (browsing && topRated.length >= 2) ...[
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 4, 16, 10),
-            child: Text('Top rated 🔥', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-          ),
-          SizedBox(
-            height: 170,
-            child: ListView.separated(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              itemCount: topRated.length,
-              separatorBuilder: (_, __) => const SizedBox(width: 12),
-              itemBuilder: (_, i) => _TopRatedCard(venue: topRated[i], distanceKm: _distanceTo(topRated[i])),
-            ),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(16, 22, 16, 0),
-            child: Text('All venues', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-          ),
-        ],
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
           child: Row(
@@ -775,82 +751,3 @@ class _NextGameCardState extends State<_NextGameCard> {
   }
 }
 
-/// Picture card for the "Top rated" carousel.
-class _TopRatedCard extends StatelessWidget {
-  final VenueModel venue;
-  final double? distanceKm;
-  const _TopRatedCard({required this.venue, this.distanceKm});
-
-  @override
-  Widget build(BuildContext context) {
-    return GestureDetector(
-      onTap: () => context.go('/venues/${venue.id}'),
-      child: Container(
-        width: 210,
-        decoration: BoxDecoration(
-          borderRadius: BorderRadius.circular(18),
-          boxShadow: [BoxShadow(color: AppColors.navy.withValues(alpha: 0.15), blurRadius: 12, offset: const Offset(0, 5))],
-        ),
-        clipBehavior: Clip.antiAlias,
-        child: Stack(
-          fit: StackFit.expand,
-          children: [
-            if (venue.imageUrls.isNotEmpty)
-              CachedNetworkImage(
-                imageUrl: venue.imageUrls.first,
-                fit: BoxFit.cover,
-                errorWidget: (_, __, ___) => const _CourtPlaceholder(),
-              )
-            else
-              const _CourtPlaceholder(),
-            const DecoratedBox(
-              decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Color(0x00000000), Color(0xDD0B1F3A)],
-                  stops: [0.35, 1],
-                ),
-              ),
-            ),
-            Positioned(
-              top: 10,
-              left: 10,
-              child: Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                decoration: BoxDecoration(color: Colors.white, borderRadius: BorderRadius.circular(12)),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(Icons.star_rounded, size: 14, color: AppColors.gold),
-                    const SizedBox(width: 3),
-                    Text(venue.rating.toStringAsFixed(1),
-                        style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
-                  ],
-                ),
-              ),
-            ),
-            Positioned(
-              left: 12,
-              right: 12,
-              bottom: 12,
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(venue.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: Colors.white, fontSize: 15, fontWeight: FontWeight.w800)),
-                  Text(
-                    [venue.city, if (distanceKm != null) formatDistance(distanceKm!)].join(' · '),
-                    style: const TextStyle(color: Colors.white70, fontSize: 12),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
-}

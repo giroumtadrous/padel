@@ -115,6 +115,25 @@ function payoutRequestMessage(request) {
   };
 }
 
+/** For a player who asked to hear when a taken slot frees up. */
+function slotFreeMessage(alert, startTime) {
+  const when = startTime instanceof Date
+    ? `${formatDay(startTime)} at ${formatTime(startTime)}`
+    : alert.date || '';
+  const place = [alert.courtName, alert.venueName].filter(Boolean).join(' · ');
+  return {
+    type: 'slot_free',
+    title: 'A slot you wanted is free 🎾',
+    message: `${place || 'The court'} · ${when} is available again. Book it before someone else does!`,
+    route: `/venues/${alert.venueId}?date=${alert.date}`,
+  };
+}
+
+/** True when a slot went from taken (booked / held / maintenance) to available. */
+function slotBecameFree(before, after) {
+  return !!before && !!after && before.status !== 'available' && after.status === 'available';
+}
+
 /** Screen for a notification: its own route, else the booking it is about. */
 function routeFor(notification) {
   if (typeof notification.route === 'string' && notification.route.startsWith('/')) return notification.route;
@@ -154,6 +173,8 @@ module.exports = {
   newBookingMessage,
   paymentReviewMessage,
   payoutRequestMessage,
+  slotFreeMessage,
+  slotBecameFree,
   cancelledBookingMessage,
   wasCancelledByPlayer,
   toBooking,
