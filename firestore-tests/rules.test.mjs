@@ -206,3 +206,67 @@ test('others cannot read or delete a player\'s alert', async () => {
   await assertFails(getDoc(doc(dbAs('owner'), alertPath)));
   await assertFails(deleteDoc(doc(dbAs('owner'), alertPath)));
 });
+
+// ── Discount codes ────────────────────────────────────────────────────────
+const code = (over = {}) => ({ code: 'WELCOME20', type: 'percent', value: 20, maxUses: 10, usedCount: 0, expiresAt: null, venueIds: [], active: true, createdAt: Timestamp.now(), ...over });
+const seedCode = (over = {}) => env.withSecurityRulesDisabled((ctx) => setDoc(doc(ctx.firestore(), 'discountCodes/WELCOME20'), code(over)));
+// Court 400 → venue half 200 + fee 30 = 230 in the app; 20% off = 46.
+const discounted = (over = {}) => ({ ...pending, id: 'nb', totalPrice: 400, venueShare: 200, appFee: 30, cashDueAmount: 200,
+  depositAmount: 184, discountCode: 'WELCOME20', discountAmount: 46, ...over });
+// Mirrors BookingService.confirmBooking: count the use + create the booking together.
+function bookWithCode(db, booking = discounted()) {
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'discountCodes/WELCOME20'), { usedCount: 1 });
+  batch.set(doc(db, 'bookings/nb'), booking);
+  return batch.commit();
+}
+
+test('admin can create a discount code', () =>
+  assertSucceeds(setDoc(doc(dbAs('boss'), 'discountCodes/WELCOME20'), code())));
+test('players cannot create discount codes', () =>
+  assertFails(setDoc(doc(dbAs('player'), 'discountCodes/WELCOME20'), code())));
+test('players can look up a code but not list them', async () => {
+  await seedCode();
+  await assertSucceeds(getDoc(doc(dbAs('player'), 'discountCodes/WELCOME20')));
+  await assertFails(getDocs(collection(dbAs('player'), 'discountCodes')));
+});
+test('player books with a valid code (use counted in the same write)', async () => {
+  await seedCode();
+  await assertSucceeds(bookWithCode(dbAs('player')));
+});
+test('a discount without counting the use is refused', async () => {
+  await seedCode();
+  await assertFails(setDoc(doc(dbAs('player'), 'bookings/nb'), discounted()));
+});
+test('a discount bigger than the code allows is refused', async () => {
+  await seedCode();
+  await assertFails(bookWithCode(dbAs('player'), discounted({ discountAmount: 100, depositAmount: 130 })));
+});
+test('paying less than the discount allows is refused', async () => {
+  await seedCode();
+  await assertFails(bookWithCode(dbAs('player'), discounted({ depositAmount: 50 })));
+});
+test('a code limited to other venues is refused', async () => {
+  await seedCode({ venueIds: ['v2'] });
+  await assertFails(bookWithCode(dbAs('player')));
+});
+test('a used-up, paused or expired code cannot be used', async () => {
+  await seedCode({ usedCount: 10 });
+  const db = dbAs('player');
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'discountCodes/WELCOME20'), { usedCount: 11 });
+  batch.set(doc(db, 'bookings/nb'), discounted());
+  await assertFails(batch.commit());
+  await seedCode({ active: false });
+  await assertFails(bookWithCode(dbAs('player')));
+  await seedCode({ expiresAt: Timestamp.fromDate(new Date(Date.now() - 60000)) });
+  await assertFails(bookWithCode(dbAs('player')));
+});
+test('players cannot change a code\'s settings', async () => {
+  await seedCode();
+  await assertFails(updateDoc(doc(dbAs('player'), 'discountCodes/WELCOME20'), { value: 100 }));
+});
+test('a booking claiming a discount without a code is refused', () =>
+  assertFails(setDoc(doc(dbAs('player'), 'bookings/nb'), { ...pending, discountAmount: 50 })));
+test('a normal booking without a code still works', () =>
+  assertSucceeds(setDoc(doc(dbAs('player'), 'bookings/nb'), { ...pending })));

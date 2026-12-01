@@ -9,6 +9,8 @@ import 'package:padel/features/booking/data/models/time_slot_model.dart';
 import 'package:padel/features/venues/data/models/court_model.dart';
 import 'package:uuid/uuid.dart';
 import 'package:padel/features/booking/domain/booking_pricing.dart';
+import 'package:padel/features/discounts/data/models/discount_code.dart';
+import 'package:padel/features/discounts/data/services/discount_service.dart';
 
 class BookingService {
   final FirebaseFirestore _db;
@@ -310,6 +312,11 @@ class BookingService {
   /// (Vodafone Cash / Fawry / InstaPay) a screenshot of the transfer is
   /// required and the deposit sits as `pending_verification` until an admin
   /// approves/rejects it via [verifyPayment].
+  ///
+  /// A [discountCode] takes money off the in-app payment (Malaaby pays for
+  /// it). The code is re-checked and its use counted in the same transaction
+  /// as the booking. If the discount covers everything, no payment or
+  /// screenshot is needed and the booking is confirmed straight away.
   Future<BookingModel> confirmBooking({
     required String venueId,
     required String courtId,
@@ -319,12 +326,8 @@ class BookingService {
     required String courtName,
     String paymentMethod = 'card',
     String? paymentProofUrl,
+    String? discountCode,
   }) async {
-    final isManualMethod = AppConstants.manualPaymentMethods.contains(paymentMethod);
-    if (isManualMethod && (paymentProofUrl == null || paymentProofUrl.isEmpty)) {
-      throw Exception('Payment proof screenshot is required for this payment method.');
-    }
-
     final bookingId = _uuid.v4();
     final slotRefs = slots
         .map((slot) => _db
@@ -346,7 +349,27 @@ class BookingService {
       courtPrice: finalPrice,
       durationMinutes: durationMinutes,
     );
-    final depositAmount = pricing.payOnline;
+
+    // Discount: checked now for the amounts, and again inside the transaction.
+    final codeId = discountCode == null ? '' : DiscountCode.normalize(discountCode);
+    final codeRef = codeId.isEmpty ? null : _db.collection(DiscountService.collection).doc(codeId);
+    double discount = 0;
+    if (codeRef != null) {
+      final snap = await codeRef.get();
+      if (!snap.exists) throw Exception('That discount code does not exist.');
+      final code = DiscountCode.fromJson(snap.data()!);
+      final problem = code.problemFor(venueId, DateTime.now());
+      if (problem != null) throw Exception(problem);
+      discount = code.discountOn(pricing.payOnline);
+    }
+    final depositAmount = pricing.payOnlineAfter(discount);
+    final nothingToPay = depositAmount <= 0;
+
+    final isManualMethod = !nothingToPay && AppConstants.manualPaymentMethods.contains(paymentMethod);
+    if (isManualMethod && (paymentProofUrl == null || paymentProofUrl.isEmpty)) {
+      throw Exception('Payment proof screenshot is required for this payment method.');
+    }
+    final usesWallet = !nothingToPay && paymentMethod == AppConstants.paymentWallet;
 
     final booking = BookingModel(
       id: bookingId,
@@ -365,13 +388,15 @@ class BookingService {
       cashDueAmount: pricing.cashAtVenue,
       appFee: pricing.appFee,
       venueShare: pricing.venueShare,
-      paymentMethod: paymentMethod,
+      discountCode: codeRef == null ? null : codeId,
+      discountAmount: discount,
+      paymentMethod: nothingToPay ? 'discount' : paymentMethod,
       paymentStatus: isManualMethod ? AppConstants.paymentPending : AppConstants.paymentPaid,
-      paymentProofUrl: paymentProofUrl,
+      paymentProofUrl: isManualMethod ? paymentProofUrl : null,
       createdAt: DateTime.now(),
     );
 
-    if (paymentMethod == AppConstants.paymentWallet) {
+    if (usesWallet) {
       final userDoc = await _db.collection(AppConstants.usersCollection).doc(userId).get();
       final walletBalance = (userDoc.data()?['walletBalance'] as num?)?.toDouble() ?? 0.0;
       if (walletBalance < depositAmount) {
@@ -382,12 +407,19 @@ class BookingService {
     await _db.runTransaction((tx) async {
       // Firestore transactions require all reads before any writes.
       final snaps = await Future.wait(slotRefs.map((ref) => tx.get(ref)));
+      final codeSnap = codeRef == null ? null : await tx.get(codeRef);
       for (final snap in snaps) {
         if (!snap.exists) throw Exception('Slot not found');
         final currentSlot = TimeSlotModel.fromJson(snap.data()!);
         if (currentSlot.status != SlotStatus.held || currentSlot.heldBy != userId) {
           throw Exception('Slot hold expired or was taken');
         }
+      }
+      if (codeSnap != null) {
+        if (!codeSnap.exists) throw Exception('That discount code does not exist.');
+        final problem = DiscountCode.fromJson(codeSnap.data()!).problemFor(venueId, DateTime.now());
+        if (problem != null) throw Exception(problem);
+        tx.update(codeRef!, {'usedCount': FieldValue.increment(1)});
       }
 
       for (final ref in slotRefs) {
@@ -403,7 +435,7 @@ class BookingService {
     });
 
     // If paying by wallet, only the deposit is deducted now — the rest is cash.
-    if (paymentMethod == AppConstants.paymentWallet) {
+    if (usesWallet) {
       await _db.collection(AppConstants.usersCollection).doc(userId).update({
         'walletBalance': FieldValue.increment(-depositAmount),
       });
@@ -428,6 +460,10 @@ class BookingService {
       final snap = await tx.get(bookingRef);
       if (!snap.exists) throw Exception('Booking not found');
       final booking = BookingModel.fromJson({...snap.data()!, 'id': snap.id});
+      final codeRef = booking.discountCode == null
+          ? null
+          : _db.collection(DiscountService.collection).doc(booking.discountCode);
+      final codeExists = !approved && codeRef != null && (await tx.get(codeRef)).exists;
 
       final notificationRef = _db.collection('notifications').doc();
 
@@ -452,6 +488,8 @@ class BookingService {
         'status': AppConstants.bookingCancelled,
         'cancelledAt': Timestamp.fromDate(DateTime.now()),
       });
+      // A rejected booking gives its discount-code use back.
+      if (codeExists) tx.update(codeRef, {'usedCount': FieldValue.increment(-1)});
       tx.set(notificationRef, {
         'userId': booking.userId,
         'title': 'Payment rejected',

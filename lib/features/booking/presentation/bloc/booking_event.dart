@@ -28,15 +28,17 @@ class ConfirmBooking extends BookingEvent {
   final String courtName;
   final String paymentMethod;
   final String? paymentProofUrl;
+  final String? discountCode;
   const ConfirmBooking({
     required this.userId,
     required this.venueName,
     required this.courtName,
     this.paymentMethod = 'card',
     this.paymentProofUrl,
+    this.discountCode,
   });
   @override
-  List<Object?> get props => [userId, paymentMethod, paymentProofUrl];
+  List<Object?> get props => [userId, paymentMethod, paymentProofUrl, discountCode];
 }
 
 class CancelBooking extends BookingEvent {

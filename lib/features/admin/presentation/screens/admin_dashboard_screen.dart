@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:padel/features/discounts/presentation/screens/discount_codes_view.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
@@ -145,7 +146,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
     }
 
     return DefaultTabController(
-      length: 2,
+      length: 3,
       child: Scaffold(
       appBar: AppBar(
         title: const Text('Malaaby Admin'),
@@ -167,6 +168,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           tabs: [
             Tab(icon: Icon(Icons.account_balance_wallet_rounded), text: 'Money'),
             Tab(icon: Icon(Icons.store_rounded), text: 'Venues'),
+            Tab(icon: Icon(Icons.local_offer_rounded), text: 'Codes'),
           ],
         ),
       ),
@@ -226,6 +228,7 @@ class _AdminDashboardScreenState extends State<AdminDashboardScreen> {
           return const AppLoadingSpinner();
         },
       ),
+          const DiscountCodesView(),
         ],
       ),
       ),

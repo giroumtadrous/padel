@@ -46,6 +46,11 @@ class BookingModel {
   /// bookings derive them from the amounts above.
   final double? _appFee;
   final double? _venueShare;
+
+  /// Discount code used, and how much it took off the in-app payment
+  /// (Malaaby pays for it; the venue still gets its full [venueShare]).
+  final String? discountCode;
+  final double discountAmount;
   final BookingStatus status;
   final bool isOpenMatch;
   final String? openMatchId;
@@ -72,6 +77,8 @@ class BookingModel {
     this.cashDueAmount = 0.0,
     double? appFee,
     double? venueShare,
+    this.discountCode,
+    this.discountAmount = 0.0,
     this.status = BookingStatus.upcoming,
     this.isOpenMatch = false,
     this.openMatchId,
@@ -102,6 +109,8 @@ class BookingModel {
         cashDueAmount: (json['cashDueAmount'] as num?)?.toDouble() ?? 0.0,
         appFee: (json['appFee'] as num?)?.toDouble(),
         venueShare: (json['venueShare'] as num?)?.toDouble(),
+        discountCode: json['discountCode'] as String?,
+        discountAmount: (json['discountAmount'] as num?)?.toDouble() ?? 0.0,
         status: bookingStatusFromString(json['status'] as String? ?? AppConstants.bookingUpcoming),
         isOpenMatch: json['isOpenMatch'] as bool? ?? false,
         openMatchId: json['openMatchId'] as String?,
@@ -131,6 +140,8 @@ class BookingModel {
         'cashDueAmount': cashDueAmount,
         'appFee': appFee,
         'venueShare': venueShare,
+        if (discountCode != null) 'discountCode': discountCode,
+        if (discountAmount > 0) 'discountAmount': discountAmount,
         'status': bookingStatusToString(status),
         'isOpenMatch': isOpenMatch,
         'openMatchId': openMatchId,
@@ -153,7 +164,11 @@ class BookingModel {
   double get venueShare => _venueShare ?? (totalPrice - cashDueAmount);
 
   /// Malaaby's booking fee (what the app keeps).
-  double get appFee => _appFee ?? (depositAmount - venueShare);
+  double get appFee => _appFee ?? (depositAmount + discountAmount - venueShare);
+
+  /// What Malaaby actually keeps: its fee minus any discount it paid for.
+  /// Can be negative when a code is bigger than the fee.
+  double get malaabyEarning => appFee - discountAmount;
 
   BookingModel copyWith({
     BookingStatus? status,
@@ -179,6 +194,8 @@ class BookingModel {
       cashDueAmount: cashDueAmount,
       appFee: _appFee,
       venueShare: _venueShare,
+      discountCode: discountCode,
+      discountAmount: discountAmount,
       status: status ?? this.status,
       isOpenMatch: isOpenMatch ?? this.isOpenMatch,
       openMatchId: openMatchId ?? this.openMatchId,

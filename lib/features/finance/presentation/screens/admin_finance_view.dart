@@ -193,7 +193,7 @@ class _AdminFinanceViewState extends State<AdminFinanceView> {
           const SizedBox(height: 12),
           Row(
             children: [
-              Expanded(child: _BigNumber(label: 'Malaaby earned', value: egp(totals.appFees), hint: 'booking fees')),
+              Expanded(child: _BigNumber(label: 'Malaaby earned', value: egp(totals.appFees), hint: 'fees minus discounts')),
               const SizedBox(width: 10),
               Expanded(child: _BigNumber(label: 'Games played', value: '${totals.games}', hint: 'paid bookings')),
             ],

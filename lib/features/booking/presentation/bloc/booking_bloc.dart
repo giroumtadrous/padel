@@ -85,6 +85,7 @@ class BookingBloc extends Bloc<BookingEvent, BookingState> {
         courtName: event.courtName,
         paymentMethod: event.paymentMethod,
         paymentProofUrl: event.paymentProofUrl,
+        discountCode: event.discountCode,
       );
       emit(BookingSuccess(booking));
     } catch (e) {

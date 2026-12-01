@@ -18,15 +18,22 @@ import 'package:padel/features/booking/presentation/widgets/cancellation_policy_
 import 'package:padel/features/booking/domain/booking_pricing.dart';
 import 'package:padel/core/widgets/round_icon_button.dart';
 import 'package:padel/core/widgets/send_money_card.dart';
+import 'package:padel/core/errors/friendly_error.dart';
+import 'package:padel/features/discounts/data/models/discount_code.dart';
+import 'package:padel/features/discounts/data/services/discount_service.dart';
 
 class BookingConfirmScreen extends StatefulWidget {
   final String venueName;
   final String courtName;
 
+  /// Injectable for tests/previews; defaults to Firestore.
+  final DiscountService? discountService;
+
   const BookingConfirmScreen({
     super.key,
     required this.venueName,
     required this.courtName,
+    this.discountService,
   });
 
   @override
@@ -36,7 +43,7 @@ class BookingConfirmScreen extends StatefulWidget {
 class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
   String _selectedPayment = AppConstants.paymentInstaPay;
 
-  final PaymentProofStorageService _proofStorage = PaymentProofStorageService.instance;
+  late final PaymentProofStorageService _proofStorage = PaymentProofStorageService.instance;
   XFile? _proofImage;
   bool _uploadingProof = false;
   bool _policyDialogShown = false;
@@ -46,11 +53,26 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
   // "No slot selected" fallback while the confirmation is in flight.
   SlotHeld? _lastHeld;
 
+  // Discount code
+  final _codeCtrl = TextEditingController();
+  DiscountCode? _code;
+  bool _checkingCode = false;
+  String? _codeError;
+
+  /// True when the discount covers the whole in-app payment.
+  bool _nothingToPay = false;
+
+  @override
+  void dispose() {
+    _codeCtrl.dispose();
+    super.dispose();
+  }
+
   static final _dateFmt = DateFormat('EEE, MMM d');
   static final _timeFmt = DateFormat('HH:mm');
 
-  bool get _isManualPayment => AppConstants.manualPaymentMethods.contains(_selectedPayment);
-  bool get _isCardPayment => _selectedPayment == AppConstants.paymentCard;
+  bool get _isManualPayment => !_nothingToPay && AppConstants.manualPaymentMethods.contains(_selectedPayment);
+  bool get _isCardPayment => !_nothingToPay && _selectedPayment == AppConstants.paymentCard;
 
   @override
   Widget build(BuildContext context) {
@@ -108,7 +130,9 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
           courtPrice: held.totalPrice,
           durationMinutes: held.durationMinutes,
         );
-        final double depositAmount = pricing.payOnline;
+        final double discount = _code?.discountOn(pricing.payOnline) ?? 0;
+        final double depositAmount = pricing.payOnlineAfter(discount);
+        _nothingToPay = depositAmount <= 0;
         final bool walletSufficient =
             (user?.walletBalance ?? 0) >= depositAmount;
 
@@ -131,9 +155,15 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                 _buildBookingSummary(context, held),
                 const SizedBox(height: 20),
 
-                // Payment method
-                _buildPaymentSection(user?.walletBalance ?? 0, walletSufficient),
+                // Discount first, so the amount to send below is already right.
+                _buildDiscountSection(held),
                 const SizedBox(height: 20),
+
+                // Payment method
+                if (!_nothingToPay) ...[
+                  _buildPaymentSection(user?.walletBalance ?? 0, walletSufficient),
+                  const SizedBox(height: 20),
+                ],
 
                 // Payment proof (manual transfer methods only)
                 if (_isManualPayment) ...[
@@ -142,13 +172,15 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                 ],
 
                 // Total row
-                _buildTotalRow(pricing, held.durationMinutes),
+                _buildTotalRow(pricing, held.durationMinutes, discount, depositAmount),
                 const SizedBox(height: 20),
 
                 AppButton(
-                  label: _isCardPayment
-                      ? 'Enter Card Details (EGP ${depositAmount.toStringAsFixed(0)})'
-                      : 'Pay EGP ${depositAmount.toStringAsFixed(0)} & Confirm',
+                  label: _nothingToPay
+                      ? 'Confirm booking'
+                      : _isCardPayment
+                          ? 'Enter Card Details (EGP ${depositAmount.toStringAsFixed(0)})'
+                          : 'Pay EGP ${depositAmount.toStringAsFixed(0)} & Confirm',
                   isLoading: state is BookingInProgress || _uploadingProof,
                   onPressed: () => _proceed(context),
                 ),
@@ -294,7 +326,111 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
     );
   }
 
-  Widget _buildTotalRow(BookingPricing pricing, int durationMinutes) {
+  Widget _buildDiscountSection(SlotHeld held) {
+    final code = _code;
+    return Container(
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: AppColors.card,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: code != null ? AppColors.success : AppColors.divider),
+      ),
+      child: code != null
+          ? Row(
+              children: [
+                const Icon(Icons.local_offer_rounded, color: AppColors.success, size: 20),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(code.code,
+                          style: const TextStyle(fontWeight: FontWeight.w800, color: AppColors.textPrimary)),
+                      Text('${code.label} what you pay in the app',
+                          style: const TextStyle(fontSize: 12, color: AppColors.success, fontWeight: FontWeight.w600)),
+                    ],
+                  ),
+                ),
+                TextButton(
+                  onPressed: () => setState(() {
+                    _code = null;
+                    _codeCtrl.clear();
+                  }),
+                  child: const Text('Remove'),
+                ),
+              ],
+            )
+          : Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Text('Discount code',
+                    style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: AppColors.textPrimary)),
+                const SizedBox(height: 10),
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: TextField(
+                        controller: _codeCtrl,
+                        textCapitalization: TextCapitalization.characters,
+                        textInputAction: TextInputAction.done,
+                        onSubmitted: (_) => _applyCode(held),
+                        onChanged: (_) {
+                          if (_codeError != null) setState(() => _codeError = null);
+                        },
+                        decoration: InputDecoration(
+                          hintText: 'Enter code',
+                          errorText: _codeError,
+                          isDense: true,
+                          prefixIcon: const Icon(Icons.local_offer_outlined, size: 18),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    SizedBox(
+                      height: 44,
+                      child: OutlinedButton(
+                        onPressed: _checkingCode ? null : () => _applyCode(held),
+                        child: _checkingCode
+                            ? const SizedBox(
+                                width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2))
+                            : const Text('Apply'),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
+            ),
+    );
+  }
+
+  Future<void> _applyCode(SlotHeld held) async {
+    final input = DiscountCode.normalize(_codeCtrl.text);
+    if (input.isEmpty) {
+      setState(() => _codeError = 'Enter a code first.');
+      return;
+    }
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _checkingCode = true;
+      _codeError = null;
+    });
+    try {
+      final code = await (widget.discountService ?? DiscountService()).find(input);
+      if (!mounted) return;
+      final problem = code == null ? 'That code does not exist.' : code.problemFor(held.venueId, DateTime.now());
+      setState(() {
+        _code = problem == null ? code : null;
+        _codeError = problem;
+      });
+    } catch (e) {
+      if (mounted) setState(() => _codeError = friendlyError(e));
+    } finally {
+      if (mounted) setState(() => _checkingCode = false);
+    }
+  }
+
+  Widget _buildTotalRow(BookingPricing pricing, int durationMinutes, double discount, double payNow) {
     final slots = (durationMinutes / AppConstants.slotMinutes).round();
     Widget line(String label, double amount, {bool strong = false, Color? color}) {
       return Padding(
@@ -346,6 +482,20 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
             'Booking fee (EGP ${AppConstants.appFeePerSlot.toStringAsFixed(0)} × $slots slot${slots == 1 ? '' : 's'})',
             pricing.appFee,
           ),
+          if (discount > 0)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 3),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text('Discount (${_code?.code ?? ''})',
+                        style: const TextStyle(fontSize: 13, color: AppColors.success, fontWeight: FontWeight.w600)),
+                  ),
+                  Text('− EGP ${discount.toStringAsFixed(0)}',
+                      style: const TextStyle(fontSize: 13, color: AppColors.success, fontWeight: FontWeight.w700)),
+                ],
+              ),
+            ),
           const SizedBox(height: 4),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -355,7 +505,7 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
                 style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.textPrimary),
               ),
               Text(
-                'EGP ${pricing.payOnline.toStringAsFixed(0)}',
+                'EGP ${payNow.toStringAsFixed(0)}',
                 style: const TextStyle(
                   fontSize: 26,
                   fontWeight: FontWeight.w800,
@@ -367,7 +517,7 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
           const Divider(height: 20),
           line('Pay at the venue (cash)', pricing.cashAtVenue, strong: true),
           const SizedBox(height: 2),
-          line('Total', pricing.playerTotal, color: AppColors.textHint),
+          line('Total', pricing.playerTotal - discount, color: AppColors.textHint),
         ],
       ),
     );
@@ -586,6 +736,7 @@ class _BookingConfirmScreenState extends State<BookingConfirmScreen> {
           courtName: widget.courtName,
           paymentMethod: _selectedPayment,
           paymentProofUrl: proofUrl,
+          discountCode: _code?.code,
         ));
   }
 

@@ -686,6 +686,12 @@ class _BookingDetailsSheet extends StatelessWidget {
               const Divider(height: 28),
               _DetailRow(icon: Icons.credit_card_rounded, label: 'Payment method', value: _paymentMethodLabel(booking.paymentMethod)),
               _DetailRow(icon: Icons.sports_tennis_rounded, label: 'Court price', value: 'EGP ${booking.totalPrice.toStringAsFixed(0)}'),
+              if (booking.discountAmount > 0)
+                _DetailRow(
+                  icon: Icons.local_offer_rounded,
+                  label: 'Discount${booking.discountCode == null ? '' : ' (${booking.discountCode})'}',
+                  value: '− EGP ${booking.discountAmount.toStringAsFixed(0)}',
+                ),
               _DetailRow(icon: Icons.phone_iphone_rounded, label: 'Paid in the app', value: 'EGP ${booking.depositAmount.toStringAsFixed(0)}'),
               _DetailRow(icon: Icons.payments_outlined, label: 'Cash at the venue', value: 'EGP ${booking.cashDueAmount.toStringAsFixed(0)}'),
               if (booking.paymentStatus == AppConstants.paymentPending ||
@@ -742,6 +748,8 @@ class _BookingDetailsSheet extends StatelessWidget {
         return 'Fawry';
       case AppConstants.paymentInstaPay:
         return 'InstaPay';
+      case 'discount':
+        return 'Covered by discount code';
       default:
         return method;
     }

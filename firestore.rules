@@ -28,6 +28,28 @@ service cloud.firestore {
           get(/databases/$(database)/documents/users/$(request.auth.uid)).data.managedVenueIds;
     }
 
+    // A booking either has no discount, or uses a real code for this venue,
+    // counts the use in the same write, and takes off no more than the code
+    // allows (Malaaby pays for it: the in-app payment + discount must still
+    // add up to the venue's half + Malaaby's fee).
+    function validDiscount(b) {
+      return (b.get('discountCode', null) == null && b.get('discountAmount', 0) == 0) ||
+             (b.get('discountCode', null) is string && codeDiscountOk(b,
+                /databases/$(database)/documents/discountCodes/$(b.discountCode)));
+    }
+
+    function codeDiscountOk(b, path) {
+      let before = get(path).data;
+      let after = getAfter(path).data;
+      let base = b.venueShare + b.appFee;
+      let max = before.type == 'fixed' ? before.value : base * before.value / 100;
+      return after.usedCount == before.usedCount + 1 &&
+             (before.venueIds.size() == 0 || b.venueId in before.venueIds) &&
+             b.discountAmount > 0 &&
+             b.discountAmount <= max + 0.01 &&
+             b.depositAmount + b.discountAmount >= base - 0.01;
+    }
+
     // ── Users ────────────────────────────────────────────────────────────────
     match /users/{userId} {
       allow read:   if request.auth != null;
@@ -77,7 +99,8 @@ service cloud.firestore {
                         isCourtAdminFor(resource.data.venueId, resource.data.courtId) ||
                         isVenueOwnerFor(resource.data.venueId));
       allow create: if request.auth != null &&
-                       request.resource.data.userId == request.auth.uid;
+                       request.resource.data.userId == request.auth.uid &&
+                       validDiscount(request.resource.data);
       // Only the player and Malaaby admins change bookings — payment
       // review (approve / reject) is done by Malaaby, not venue owners.
       allow update: if request.auth != null &&
@@ -126,6 +149,22 @@ service cloud.firestore {
                        alertId == request.auth.uid + '_' + request.resource.data.venueId +
                                   '_' + request.resource.data.slotId;
       allow update: if false;
+    }
+
+    // ── Discount codes (created by Malaaby admins) ──────────────────────────
+    // Players can look a code up by name (not list them all) and count one
+    // use while booking — only while it is active, not expired, not used up.
+    match /discountCodes/{codeId} {
+      allow get:  if request.auth != null;
+      allow list, create, delete: if isAdmin();
+      allow update: if isAdmin() || (
+        request.auth != null &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['usedCount']) &&
+        request.resource.data.usedCount == resource.data.usedCount + 1 &&
+        resource.data.active == true &&
+        (resource.data.get('maxUses', null) == null || resource.data.usedCount < resource.data.maxUses) &&
+        (resource.data.get('expiresAt', null) == null || request.time < resource.data.expiresAt)
+      );
     }
 
     // ── Payouts (money Malaaby sent to a venue owner) ───────────────────────

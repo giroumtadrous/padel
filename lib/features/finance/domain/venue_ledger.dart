@@ -56,7 +56,7 @@ class VenueLedger {
   double courtRevenue = 0;
   double onlineForVenue = 0; // half price collected by Malaaby for the venue
   double cashAtVenue = 0; // half price the venue collects itself
-  double appFees = 0; // Malaaby's fees
+  double appFees = 0; // Malaaby's fees, minus discounts it paid for
   double payoutsInPeriod = 0;
   final List<BookingModel> periodBookings = [];
 
@@ -109,7 +109,7 @@ class VenueLedger {
         l.courtRevenue += b.totalPrice;
         l.onlineForVenue += b.venueShare;
         l.cashAtVenue += b.cashDueAmount;
-        l.appFees += b.appFee;
+        l.appFees += b.malaabyEarning;
         l.periodBookings.add(b);
       }
     }
@@ -145,7 +145,7 @@ class FinanceTotals {
       : owedToVenues = ledgers.fold(0.0, (s, l) => s + (l.balance > 0 ? l.balance : 0)),
         upcoming = ledgers.fold(0.0, (s, l) => s + l.upcoming),
         appFees = ledgers.fold(0.0, (s, l) => s + l.appFees),
-        collectedOnline = ledgers.fold(0.0, (s, l) => s + l.onlineForVenue + l.appFees),
+        collectedOnline = ledgers.fold(0.0, (s, l) => s + l.onlineForVenue + l.appFees), // after discounts
         onlineForVenues = ledgers.fold(0.0, (s, l) => s + l.onlineForVenue),
         payoutsInPeriod = ledgers.fold(0.0, (s, l) => s + l.payoutsInPeriod),
         games = ledgers.fold(0, (s, l) => s + l.games),

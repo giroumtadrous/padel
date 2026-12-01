@@ -126,14 +126,16 @@ bookings/{bookingId}
 ├── endTime        : Timestamp
 ├── durationMinutes: Number
 ├── totalPrice     : Number         — court price for the time booked
-├── depositAmount  : Number         — paid in the app = venueShare + appFee
+├── depositAmount  : Number         — paid in the app = venueShare + appFee − discountAmount
 ├── venueShare     : Number         — half the court price; Malaaby owes it to the venue
 ├── appFee         : Number         — Malaaby's fee: 15 EGP per 30-min slot (kept by Malaaby)
 ├── cashDueAmount  : Number         — other half, paid in cash at the venue
+├── discountCode   : String?        — code used (id in discountCodes)
+├── discountAmount : Number?        — taken off the in-app payment; Malaaby pays it
 ├── status         : 'upcoming' | 'completed' | 'cancelled'
 ├── isOpenMatch    : Boolean
 ├── openMatchId    : String?
-├── paymentMethod  : 'card' | 'wallet' | 'vodafone_cash' | 'fawry' | 'instapay'
+├── paymentMethod  : 'card' | 'wallet' | 'vodafone_cash' | 'fawry' | 'instapay' | 'discount' (code covered it all)
 ├── paymentStatus  : 'pending_verification' | 'paid' | 'rejected'
 ├── paymentProofUrl: String?        — manual-transfer screenshot
 ├── reminderSent   : Boolean?       — set by the bookingReminders Cloud Function
@@ -200,7 +202,29 @@ payouts/{payoutId}
 ```
 
 **What a venue is owed** = Σ `venueShare` of its bookings that are `paid`, not
-`cancelled`, and already played − Σ its `payouts.amount`.
+`cancelled`, and already played − Σ its `payouts.amount`. Discounts don't change it.
+
+---
+
+### `discountCodes/{CODE}`
+Discount codes, created by Malaaby admins (Dashboard → Codes). The document id
+is the code in capitals. Players can read one by id (not list them) and count
+one use while booking; the booking rule checks the discount matches the code.
+
+```
+discountCodes/{CODE}
+├── code      : String          — same as the id, e.g. "WELCOME20"
+├── type      : 'percent' | 'fixed'
+├── value     : Number          — 20 → 20% off, or EGP 20 off
+├── maxUses   : Number?         — null = no limit
+├── usedCount : Number          — +1 per booking, −1 when its payment is rejected
+├── expiresAt : Timestamp?      — null = never
+├── venueIds  : String[]        — empty = every venue
+├── active    : Boolean         — admins can pause a code
+└── createdAt : Timestamp
+```
+
+**Malaaby's earnings** = Σ (`appFee` − `discountAmount`) — it pays for discounts.
 
 ---
 

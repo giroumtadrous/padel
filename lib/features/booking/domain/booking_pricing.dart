@@ -48,5 +48,11 @@ class BookingPricing {
   /// Everything the player pays in total (online + cash).
   double get playerTotal => payOnline + cashAtVenue;
 
+  /// What the player pays in the app after a discount of [discount].
+  double payOnlineAfter(double discount) {
+    final v = payOnline - discount;
+    return v <= 0 ? 0 : _round(v);
+  }
+
   static double _round(double v) => (v * 100).roundToDouble() / 100;
 }
