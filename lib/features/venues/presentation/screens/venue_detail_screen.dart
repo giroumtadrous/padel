@@ -45,7 +45,7 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
 
   /// Taken slots (ids) the player asked to be told about when they free up.
   Set<String> _alertSlotIds = {};
-  final _alerts = SlotAlertService();
+  late final _alerts = SlotAlertService();
   bool _gridLoading = false;
   String? _loadedForDateKey;
 
@@ -392,11 +392,11 @@ class _VenueDetailScreenState extends State<VenueDetailScreen> {
               closingHour: venue.closingHour,
             );
         final uid = _currentUserId(context);
-        final alerts = uid == null
-            ? <String>{}
-            : await _alerts
-                .watchedSlotIds(uid: uid, venueId: venue.id, date: key)
-                .catchError((_) => <String>{});
+        var alerts = <String>{};
+        // Alerts are a nice-to-have: never let them break the slot grid.
+        try {
+          if (uid != null) alerts = await _alerts.watchedSlotIds(uid: uid, venueId: venue.id, date: key);
+        } catch (_) {}
         if (!mounted) return;
         setState(() {
           _slotsByCourt = result;
