@@ -347,6 +347,24 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
   }
 
   String _friendlyError(String raw) {
+    // Phone sign-in: Firebase checks the app with Play Integrity, then falls
+    // back to a reCAPTCHA page. Say which check failed — the fix differs.
+    if (raw.contains('missing-client-identifier') || raw.contains('play_integrity') ||
+        raw.contains('invalid-app-credential') || raw.contains('app-not-authorized')) {
+      return 'This app could not be verified for SMS sign-in (Play Integrity / reCAPTCHA failed). '
+          'Please update the app from Google Play and try again. [${_code(raw)}]';
+    }
+    if (raw.contains('captcha-check-failed') || raw.contains('web-internal-error') ||
+        raw.contains('web-context-cancelled') || raw.contains('web-network-request-failed')) {
+      return 'The security check (reCAPTCHA) didn\'t finish. Open it in Chrome, complete it, '
+          'and come back to the app. [${_code(raw)}]';
+    }
+    if (raw.contains('invalid-phone-number')) return 'That phone number doesn\'t look right.';
+    if (raw.contains('quota-exceeded')) return 'SMS limit reached for today. Please try again later.';
+    if (raw.contains('invalid-verification-code')) return 'Wrong code. Check the SMS and try again.';
+    if (raw.contains('session-expired') || raw.contains('code-expired')) {
+      return 'The code expired. Please request a new one.';
+    }
     if (raw.contains('user-not-found') || raw.contains('wrong-password')) {
       return 'Incorrect email or password.';
     }
@@ -384,6 +402,12 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
     }());
     return 'Something went wrong. Please try again.';
   }
+
+  /// The Firebase error code inside [raw], e.g. "missing-client-identifier".
+  static String _code(String raw) =>
+      RegExp(r'\[?firebase_auth/([a-z-]+)\]?').firstMatch(raw)?.group(1) ??
+      RegExp(r'([a-z]+(?:-[a-z]+)+)').firstMatch(raw)?.group(1) ??
+      'unknown';
 
   Future<void> _onDismissError(
     AuthDismissError event,
