@@ -400,7 +400,8 @@ class AuthBloc extends Bloc<AuthEvent, AuthState> {
       print('[AuthBloc] Unhandled error: $raw');
       return true;
     }());
-    return 'Something went wrong. Please try again.';
+    // Keep the Firebase code visible so a failure can be diagnosed from a screenshot.
+    return 'Something went wrong. Please try again. [${_code(raw)}]';
   }
 
   /// The Firebase error code inside [raw], e.g. "missing-client-identifier".
